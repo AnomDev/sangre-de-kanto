@@ -1,0 +1,126 @@
+import { useCallback, useMemo, useState } from 'react';
+import type { ReactNode } from 'react';
+import type { Reward } from '../game/collection.ts';
+import { getValidCells, posKey } from '../game/preview.ts';
+import type { Duel } from '../hooks/useDuel.ts';
+import { Board } from './Board.tsx';
+import type { FxMark } from './Board.tsx';
+import { tipFor } from './CardTip.tsx';
+import { EndSummary } from './EndSummary.tsx';
+import { Hand } from './Hand.tsx';
+import { Header } from './Header.tsx';
+import { Legend } from './Legend.tsx';
+import { StatusBar } from './StatusBar.tsx';
+import { TooltipLayer } from './TooltipLayer.tsx';
+
+export interface DuelScreenProps {
+  /** Estado y acciones de la partida: el del modo contra la IA (`useDuel`) o el online (`useOnlineDuel`). */
+  readonly duel: Omit<Duel, 'restart'>;
+  /** Botón de la partida terminada y del resumen final (jugar de nuevo, o volver al lobby en el modo online). */
+  readonly onRestart: () => void;
+  /** Botón «Abandonar/Reiniciar» de la barra de estado; por defecto es el mismo que `onRestart`. */
+  readonly onReset?: () => void;
+  /** Avisos que se muestran entre la cabecera y la barra de estado. */
+  readonly notices?: ReactNode;
+  readonly onOpenDeckBuilder?: (() => void) | undefined;
+  readonly deckIsCustom?: boolean;
+  readonly onExit?: (() => void) | undefined;
+  /** Texto del botón del resumen final. */
+  readonly summaryRestartLabel?: string;
+  /** Premio de la partida terminada (la carta que ha caído), si el juego tiene colección. */
+  readonly reward?: Reward | null;
+}
+
+/** Pantalla de una partida: cabecera, barra de estado, tablero, mano y resumen final. La comparten el modo contra la IA y el online. */
+export function DuelScreen({ duel, onRestart, onReset, notices, onOpenDeckBuilder, deckIsCustom = false, onExit, summaryRestartLabel, reward = null }: DuelScreenProps) {
+  const { game, humanTurn } = duel;
+  const copyPending = duel.copyPending ?? null;
+  const [closedAtTurn, setClosedAtTurn] = useState<number | null>(null);
+  const [legendOpen, setLegendOpen] = useState(false);
+  const closeLegend = useCallback(() => setLegendOpen(false), []);
+  const resolveTip = useCallback((key: string) => tipFor(key, game.hands.P1, game.board), [game]);
+  const showSummary = game.status === 'finished' && duel.winner !== null && closedAtTurn !== game.turn;
+
+  const playableIds = useMemo(() => {
+    const ids = new Set<string>();
+    if (humanTurn) for (const card of game.hands.P1) if (getValidCells(game, card.id).size > 0) ids.add(card.id);
+    return ids;
+  }, [game, humanTurn]);
+
+  const fx = useMemo(() => {
+    const marks = new Map<string, FxMark>();
+    for (const change of duel.event?.powerChanges ?? []) {
+      if (change.row !== undefined && change.col !== undefined && change.delta !== undefined) marks.set(posKey(change.row, change.col), { kind: change.kind, delta: change.delta });
+    }
+    return marks;
+  }, [duel.event]);
+
+  const restart = useCallback(() => {
+    setClosedAtTurn(null);
+    onRestart();
+  }, [onRestart]);
+
+  return (
+    <main className="app-root app-bg flex w-full flex-col items-center gap-1.5 overflow-hidden px-2 py-1.5 text-slate-100 sm:gap-2 sm:px-4">
+      <Header game={game} score={duel.score} winner={duel.winner} legendOpen={legendOpen} onToggleLegend={() => setLegendOpen((open) => !open)} onOpenDeckBuilder={onOpenDeckBuilder} deckIsCustom={deckIsCustom} onExit={onExit} />
+      {notices}
+      <StatusBar
+        game={game}
+        score={duel.score}
+        winner={duel.winner}
+        event={duel.event}
+        newCard={duel.newCard}
+        humanHasMoves={duel.humanHasMoves}
+        hint={duel.hint}
+        focusCard={duel.activeCard}
+        holding={duel.selectedId !== null}
+        typeNote={duel.preview?.typeNote ?? null}
+        evolutionNote={duel.preview?.evolution ? `Evoluciona «${duel.preview.evolution.from.name}» a «${duel.preview.evolution.to.name}»: poder base ${duel.preview.evolution.from.power} → ${duel.preview.evolution.to.power}, sin coste de peones.` : null}
+        onPass={duel.passTurn}
+        onRestart={game.status === 'finished' ? restart : (onReset ?? restart)}
+        onShowSummary={() => setClosedAtTurn(null)}
+      />
+      {copyPending !== null && (
+        <div data-copy-pending role="status" className="flex w-full max-w-[860px] flex-wrap items-center justify-center gap-2 rounded-lg border border-violet-400/70 bg-violet-950/80 px-3 py-1.5 text-xs text-violet-100">
+          <span className="font-bold">{copyPending.cardName}: toca la carta del tablero en la que se transforma.</span>
+          <button type="button" data-copy-plain onClick={duel.playPlain} className="rounded bg-violet-400 px-2 py-1 font-extrabold text-violet-950 hover:bg-violet-300">Jugar como {copyPending.cardName}</button>
+          <button type="button" data-copy-cancel onClick={duel.cancelCopy} className="rounded bg-slate-700 px-2 py-1 font-bold text-slate-100 hover:bg-slate-600">Cancelar</button>
+        </div>
+      )}
+      <Legend open={legendOpen} onClose={closeLegend} />
+      <TooltipLayer resolve={resolveTip} suspendBoard={duel.selectedId !== null} />
+      <section className="flex min-h-0 w-full flex-1 items-center justify-center">
+        <Board
+          game={game}
+          rows={duel.score.rows}
+          validCells={duel.validCells}
+          cardActive={duel.activeCard !== null}
+          effects={duel.preview?.effects ?? null}
+          target={duel.preview ? posKey(duel.preview.target.row, duel.preview.target.col) : null}
+          ghost={duel.preview?.evolution?.to ?? duel.preview?.placed ?? duel.activeCard}
+          recent={duel.recent}
+          typeShifts={duel.preview?.typeShifts ?? null}
+          fx={fx}
+          fxKey={game.turn}
+          onHoverCell={duel.hoverBoardCell}
+          onPlay={duel.playAt}
+        />
+      </section>
+      {game.status === 'playing' && <div aria-hidden="true" data-dock-spacer className="shrink-0" style={{ height: 'var(--dock-h)' }} />}
+      <Hand
+        cards={game.hands.P1}
+        selectedId={duel.selectedId}
+        playableIds={playableIds}
+        freshId={duel.newCard?.id ?? null}
+        humanTurn={humanTurn}
+        visible={game.status === 'playing'}
+        onSelect={duel.selectCard}
+        onChoose={duel.chooseCard}
+        onHover={duel.hoverCard}
+        onHoverCell={duel.hoverBoardCell}
+        onDrop={duel.playCardAt}
+      />
+      {showSummary && duel.winner !== null && <EndSummary score={duel.score} winner={duel.winner} onRestart={restart} onClose={() => setClosedAtTurn(game.turn)} restartLabel={summaryRestartLabel} reward={reward} />}
+    </main>
+  );
+}

@@ -1,0 +1,209 @@
+import type { Ability, Card } from './types.ts';
+import { patternFor } from './patterns.ts';
+
+export { patternFor } from './patterns.ts';
+
+export const POKEDEX_SIZE = 151;
+
+export const officialArtworkUrl = (id: number | string): string =>
+  `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/${id}.png`;
+
+export const spriteUrl = (id: number | string): string => `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${id}.png`;
+
+/** Extrae el id numérico de una carta Pokémon (su `id` es el número de la Pokédex como texto; la segunda copia de un mazo lleva `#2`). */
+export function pokedexId(card: Pick<Card, 'id'>): number | null {
+  const match = /^(\d{1,3})(?:#\d+)?$/.exec(card.id);
+  return match === null ? null : Number(match[1]);
+}
+
+/** Lo único que se conserva de cada respuesta de la API: id, nombre, estadísticas base y tipos. */
+export interface PokemonSummary {
+  readonly id: number;
+  readonly name: string;
+  readonly stats: readonly { readonly base_stat: number; readonly stat: { readonly name: string } }[];
+  readonly types: readonly { readonly slot: number; readonly type: { readonly name: string } }[];
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/**
+ * Reduce la respuesta cruda de /pokemon/{id} a `PokemonSummary`. Construye un objeto nuevo copiando solo
+ * `id`, `name`, `stats` y `types`: `moves`, `game_indices`, `past_abilities`, `held_items`,
+ * `location_area_encounters`, `sprites` y el resto de campos pesados no se copian nunca. Lanza un Error
+ * si la respuesta no tiene la forma esperada.
+ */
+export function summarizePokemon(raw: unknown): PokemonSummary {
+  if (!isRecord(raw)) throw new Error('Respuesta de PokéAPI no válida');
+  const { id, name, stats, types } = raw;
+  if (typeof id !== 'number' || !Number.isInteger(id) || id < 1) throw new Error('Pokémon sin id válido');
+  if (typeof name !== 'string' || name === '') throw new Error(`Pokémon ${id} sin nombre`);
+  if (!Array.isArray(stats) || !Array.isArray(types) || types.length === 0) throw new Error(`Pokémon ${id} sin estadísticas o tipos`);
+  return {
+    id,
+    name,
+    stats: stats.map((entry) => {
+      const statName = isRecord(entry) && isRecord(entry.stat) ? entry.stat.name : undefined;
+      const base = isRecord(entry) ? entry.base_stat : undefined;
+      if (typeof statName !== 'string' || typeof base !== 'number' || !Number.isFinite(base)) throw new Error(`Pokémon ${id} con estadísticas no válidas`);
+      return { base_stat: base, stat: { name: statName } };
+    }),
+    types: types.map((entry, index) => {
+      const typeName = isRecord(entry) && isRecord(entry.type) ? entry.type.name : undefined;
+      const slot = isRecord(entry) && typeof entry.slot === 'number' ? entry.slot : index + 1;
+      if (typeof typeName !== 'string') throw new Error(`Pokémon ${id} con tipos no válidos`);
+      return { slot, type: { name: typeName } };
+    }),
+  };
+}
+
+const STAT_NAMES = ['hp', 'attack', 'defense', 'special-attack', 'special-defense', 'speed'] as const;
+
+function statsOf(summary: PokemonSummary): Record<(typeof STAT_NAMES)[number], number> {
+  const result = { hp: 0, attack: 0, defense: 0, 'special-attack': 0, 'special-defense': 0, speed: 0 };
+  for (const entry of summary.stats) if ((STAT_NAMES as readonly string[]).includes(entry.stat.name)) result[entry.stat.name as (typeof STAT_NAMES)[number]] = entry.base_stat;
+  return result;
+}
+
+/** Suma de las 6 estadísticas base (BST). */
+export const baseStatTotal = (summary: PokemonSummary): number => {
+  const stats = statsOf(summary);
+  return STAT_NAMES.reduce((total, name) => total + stats[name], 0);
+};
+
+/** Coste en peones: BST < 380 -> 1; BST < 495 -> 2; el resto -> 3. */
+export const costFromBst = (bst: number): number => (bst < 380 ? 1 : bst < 495 ? 2 : 3);
+
+/** Poder (1 a 8): el mayor entre ataque y ataque especial dividido entre 20. */
+export const powerFromAttack = (attack: number, specialAttack: number): number => Math.min(8, Math.max(1, Math.round(Math.max(attack, specialAttack) / 20)));
+
+/** Descripción breve del efecto de una habilidad, para mostrarla en la carta. */
+export function describeAbility(ability: Ability): string {
+  const { type, value } = ability;
+  if (type === 'BUFF_ALLIES') return `Al jugarla: +${value} de poder a tus cartas de su patrón.`;
+  if (type === 'DEBUFF_ENEMIES') return `Al jugarla: -${value} de poder a las cartas rivales de su patrón (a 0, se destruyen).`;
+  if (type === 'ROW_COMMANDER') return `Al jugarla: +${value} de poder a tus demás cartas de su fila.`;
+  if (type === 'ROW_BLAST') return `Al jugarla: -${value} de poder a todas las cartas rivales de su fila (a 0, se destruyen).`;
+  if (type === 'GLOBAL_BUFF') return `Al jugarla: +${value} de poder a todas tus demás cartas del tablero.`;
+  if (type === 'GLOBAL_DEBUFF') return `Al jugarla: -${value} de poder a todas las cartas rivales del tablero (a 0, se destruyen).`;
+  if (type === 'SMITE') return `Al jugarla: -${value} de poder a la carta rival más fuerte del tablero (a 0, se destruye).`;
+  if (type === 'DRAIN') return `Al jugarla: -${value} de poder a la carta rival más fuerte del tablero (a 0, se destruye) y ella gana +${value}.`;
+  if (type === 'SELF_SURGE') return `Al jugarla: gana +${value} de poder por cada otra carta tuya que haya en el tablero.`;
+  return `Al jugarla: elige una carta del tablero (tuya o rival) y se transforma en ella, con ${value} menos de poder.`;
+}
+
+/**
+ * Habilidades a medida (por número de Pokédex) que sustituyen a las de `abilityFor`: las evoluciones finales (las que son evolución de una
+ * evolución), las tres aves legendarias, Mewtwo, Mew y Ditto. Son las más potentes del juego.
+ */
+export const SIGNATURE_ABILITIES: Readonly<Record<number, Ability>> = {
+  3: { type: 'GLOBAL_BUFF', value: 1 },
+  6: { type: 'ROW_BLAST', value: 2 },
+  9: { type: 'SMITE', value: 3 },
+  12: { type: 'ROW_COMMANDER', value: 2 },
+  15: { type: 'SMITE', value: 2 },
+  18: { type: 'ROW_BLAST', value: 1 },
+  31: { type: 'DRAIN', value: 2 },
+  34: { type: 'SMITE', value: 3 },
+  45: { type: 'GLOBAL_DEBUFF', value: 1 },
+  62: { type: 'SELF_SURGE', value: 1 },
+  65: { type: 'ROW_COMMANDER', value: 2 },
+  68: { type: 'SELF_SURGE', value: 2 },
+  71: { type: 'DRAIN', value: 2 },
+  76: { type: 'GLOBAL_BUFF', value: 1 },
+  94: { type: 'DRAIN', value: 3 },
+  132: { type: 'TRANSFORM', value: 1 },
+  144: { type: 'ROW_BLAST', value: 3 },
+  145: { type: 'SMITE', value: 4 },
+  146: { type: 'DRAIN', value: 4 },
+  149: { type: 'ROW_COMMANDER', value: 3 },
+  150: { type: 'GLOBAL_DEBUFF', value: 2 },
+  151: { type: 'GLOBAL_BUFF', value: 2 },
+};
+
+/**
+ * Habilidad especial según el tipo principal, el coste y los puntos de vida. Si se indica el número de Pokédex y tiene una habilidad
+ * a medida (`SIGNATURE_ABILITIES`), esa gana sobre todo lo demás. Si no, las reglas se comprueban en este orden y gana la primera que se cumpla:
+ * 1. poison o ghost con coste >= 2: DEBUFF_ENEMIES de 2 (3 si el coste es 3).
+ * 2. hp base >= 95 con coste >= 2: BUFF_ALLIES de 2.
+ * 3. psychic o dragon con coste 3: ROW_COMMANDER de 1.
+ */
+export function abilityFor(primaryType: string, cost: number, hp: number, pokedexNumber?: number): Ability | undefined {
+  const signature = pokedexNumber === undefined ? undefined : SIGNATURE_ABILITIES[pokedexNumber];
+  if (signature !== undefined) return signature;
+  if ((primaryType === 'poison' || primaryType === 'ghost') && cost >= 2) return { type: 'DEBUFF_ENEMIES', value: cost === 3 ? 3 : 2 };
+  if (hp >= 95 && cost >= 2) return { type: 'BUFF_ALLIES', value: 2 };
+  if ((primaryType === 'psychic' || primaryType === 'dragon') && cost === 3) return { type: 'ROW_COMMANDER', value: 1 };
+  return undefined;
+}
+
+const NAME_EXCEPTIONS: Readonly<Record<string, string>> = {
+  'nidoran-f': 'Nidoran ♀',
+  'nidoran-m': 'Nidoran ♂',
+  'mr-mime': 'Mr. Mime',
+  farfetchd: "Farfetch'd",
+};
+
+/** Nombre para mostrar: capitalizado y con las excepciones de la primera generación. */
+export function displayName(apiName: string): string {
+  const exception = NAME_EXCEPTIONS[apiName];
+  if (exception !== undefined) return exception;
+  return apiName
+    .split('-')
+    .map((word) => (word === '' ? word : word[0].toUpperCase() + word.slice(1)))
+    .join(' ');
+}
+
+/** Convierte un Pokémon en una carta ligera `{ id, name, primaryType, cost, power, influencePattern, ability, imageUrl }`. */
+export function pokemonToCard(summary: PokemonSummary): Card {
+  const stats = statsOf(summary);
+  const primary = [...summary.types].sort((a, b) => a.slot - b.slot)[0].type.name;
+  const cost = costFromBst(baseStatTotal(summary));
+  const ability = abilityFor(primary, cost, stats.hp, summary.id);
+  return {
+    id: String(summary.id),
+    name: displayName(summary.name),
+    primaryType: primary,
+    cost,
+    power: powerFromAttack(stats.attack, stats['special-attack']),
+    influencePattern: patternFor(primary, cost, summary.id),
+    ...(ability === undefined ? {} : { ability }),
+    imageUrl: officialArtworkUrl(summary.id),
+  };
+}
+
+/** Composición de cada mazo de partida: curva equilibrada de 15 cartas. */
+export const DECK_COMPOSITION: Readonly<Record<number, number>> = { 1: 7, 2: 5, 3: 3 };
+export const DECK_SIZE = 15;
+
+/** Peso de Porygon al armar un mazo (1 = como cualquier otra carta de su coste). */
+export const PORYGON_WEIGHT = 3;
+
+/**
+ * Peso de cada carta al armar un mazo (por número de Pokédex; las que no figuran pesan 1). Un peso de 3 hace que una carta salga
+ * unas tres veces más a menudo que una normal de su mismo coste, sin garantizarla nunca: sigue dependiendo del azar.
+ * Porygon (137) tiene un cariño especial.
+ */
+export const DECK_WEIGHTS: Readonly<Record<string, number>> = { '137': PORYGON_WEIGHT };
+
+/**
+ * Mazo aleatorio de 15 cartas sin repetidas: 7 de coste 1, 5 de coste 2 y 3 de coste 3. Dentro de cada coste las cartas se sacan al azar
+ * con su peso (`DECK_WEIGHTS`). `rng` debe devolver valores en [0, 1). Lanza un Error si la colección no tiene cartas suficientes de un coste.
+ */
+export function buildPokemonDeck(collection: readonly Card[], rng: () => number = Math.random, weights: Readonly<Record<string, number>> = DECK_WEIGHTS): Card[] {
+  const deck: Card[] = [];
+  for (const [costText, amount] of Object.entries(DECK_COMPOSITION)) {
+    const pool = collection.filter((card) => card.cost === Number(costText));
+    if (pool.length < amount) throw new Error(`La colección solo tiene ${pool.length} cartas de coste ${costText} y se necesitan ${amount}`);
+    for (let picked = 0; picked < amount; picked++) {
+      const weightOf = (card: Card): number => Math.max(0, weights[card.id] ?? 1);
+      let target = rng() * pool.reduce((sum, card) => sum + weightOf(card), 0);
+      let index = pool.length - 1;
+      for (let candidate = 0; candidate < pool.length; candidate++) {
+        target -= weightOf(pool[candidate]);
+        if (target < 0) { index = candidate; break; }
+      }
+      deck.push(pool.splice(index, 1)[0]);
+    }
+  }
+  return deck;
+}

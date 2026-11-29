@@ -1,0 +1,17 @@
+# dependencias y compilados
+node_modules/
+dist/
+dist-web/
+*.zip
+
+# credenciales y entorno (NUNCA se suben: se copian de .env.example)
+.env
+.env.*
+!.env.example
+
+# capturas de la herramienta de pruebas y basura del sistema
+capturas/
+.DS_Store
+Thumbs.db
+*.log
+.axet-code/

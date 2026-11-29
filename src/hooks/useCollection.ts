@@ -1,0 +1,158 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { browserStorage, claimReward, distinctOwned, loadCollection, ownedCards, saveCollection } from '../game/collection.ts';
+import type { ClaimRequest, CollectionState, Reward } from '../game/collection.ts';
+import { scopedStorage } from '../game/cloudCollection.ts';
+import { CloudSync } from '../game/cloudSync.ts';
+import type { SyncStatus } from '../game/cloudSync.ts';
+import { applyBetLoss, applyBetWin, clearOwes, expiredOwes, registerOwe } from '../game/bets.ts';
+import type { Picks } from '../game/bets.ts';
+import { tradeCards } from '../game/trade.ts';
+import type { TradeRequest, TradeResult } from '../game/trade.ts';
+import type { Card } from '../game/types.ts';
+import { ONLINE_TIMEOUT_MS, withTimeout } from '../online/connection.ts';
+import { lazyCloud, prepareLazy } from '../online/lazyCloud.ts';
+
+export type { SyncStatus } from '../game/cloudSync.ts';
+
+const EMPTY: readonly Card[] = [];
+
+export interface CollectionApi {
+  readonly state: CollectionState;
+  /** `loading` mientras se lee la colección de la cuenta; hasta entonces no se debe jugar con ella. */
+  readonly status: 'loading' | 'ready';
+  readonly sync: SyncStatus;
+  /** Aviso para el jugador (se subió la colección del navegador, cambió en otro dispositivo, no hay conexión...). */
+  readonly notice: string | null;
+  dismissNotice(): void;
+  /** Guarda ahora lo pendiente en la nube. Devuelve true si la nube ya tiene la colección actual (siempre true en modo invitado). */
+  flush(): Promise<boolean>;
+  /** Cartas que tienes (las que se pueden meter en un mazo), en el orden de la Pokédex. Vacío sin Pokédex. */
+  readonly cards: readonly Card[];
+  /** Cartas distintas que tienes. */
+  readonly distinct: number;
+  /** Premia una partida terminada. Devuelve el premio, o null si esa partida ya estaba premiada. */
+  claim(request: ClaimRequest): Reward | null;
+  /** Hace un cambio en la tienda y lo guarda. Devuelve el resultado, con el motivo si no se pudo. */
+  trade(request: TradeRequest): TradeResult;
+  /** Anota que has entrado en una sala con apuesta: si pierdes y no estás cuando el ganador elija, la deuda se cobra la próxima vez que abras el multijugador. */
+  registerOwe(code: string): void;
+  /** Olvida las deudas de esas salas (las ganaste, empataste, desaparecieron o caducaron). */
+  clearOwe(codes: readonly string[]): void;
+  /** Entrega las cartas que eligió el ganador de esa sala (solo una vez por sala). Devuelve las que entregó de verdad. */
+  settleLoss(code: string, picks: Picks): Picks;
+  /** Recibe las cartas que elegiste como ganador de esa sala (solo una vez por sala). */
+  settleWin(code: string, picks: Picks): void;
+  /** Códigos de las deudas que ya caducaron. */
+  expiredDebts(now: number): string[];
+}
+
+/**
+ * Colección del jugador. Sin cuenta (`uid` null) vive en este navegador, como siempre. Con cuenta vive en la nube (`users/{uid}`): la sincronización
+ * (`CloudSync`) la lee al abrir, guarda cada cambio al momento (con copia en este navegador por si no hay conexión) y recoge los de otros dispositivos.
+ * Las operaciones siguen siendo síncronas: se aplican en memoria y la escritura en la nube va en segundo plano, en orden.
+ * Sin catálogo (se juega con el mazo básico) no hay colección y no se premia nada.
+ */
+export function useCollection(catalog: readonly Card[] | null, uid: string | null = null): CollectionApi {
+  const cards = catalog ?? EMPTY;
+  const storage = useMemo(() => (uid === null ? browserStorage() : scopedStorage(browserStorage(), uid)), [uid]);
+  const [state, setState] = useState<CollectionState>(() => loadCollection(cards, storage));
+  const [status, setStatus] = useState<'loading' | 'ready'>(uid === null || catalog === null ? 'ready' : 'loading');
+  const [sync, setSync] = useState<SyncStatus>(uid === null ? 'local' : 'synced');
+  const [notice, setNotice] = useState<string | null>(null);
+  const latest = useRef(state);
+  const cloud = useRef<CloudSync | null>(null);
+
+  const adopt = useCallback(
+    (next: CollectionState): void => {
+      latest.current = next;
+      saveCollection(next, storage);
+      setState(next);
+    },
+    [storage],
+  );
+
+  useEffect(() => {
+    if (uid === null || catalog === null) return undefined;
+    const link = new CloudSync({
+      uid,
+      catalog,
+      backend: lazyCloud,
+      cache: storage,
+      guest: browserStorage(),
+      getLatest: () => latest.current,
+      onAdopt: adopt,
+      onStatus: setSync,
+      onNotice: setNotice,
+      onReady: () => setStatus('ready'),
+      prepare: prepareLazy,
+      limit: (promise) => withTimeout(promise, ONLINE_TIMEOUT_MS),
+    });
+    cloud.current = link;
+    void link.start();
+    return () => {
+      link.stop();
+      cloud.current = null;
+    };
+  }, [uid, catalog, storage, adopt]);
+
+  useEffect(() => {
+    if (uid === null || sync !== 'error') return undefined;
+    const retry = (): void => void cloud.current?.flush();
+    window.addEventListener('online', retry);
+    return () => window.removeEventListener('online', retry);
+  }, [uid, sync]);
+
+  const commit = useCallback(
+    (next: CollectionState): void => {
+      if (next === latest.current) return;
+      adopt(next);
+      void cloud.current?.flush();
+    },
+    [adopt],
+  );
+
+  const flush = useCallback((): Promise<boolean> => (cloud.current === null ? Promise.resolve(true) : cloud.current.flush()), []);
+
+  const claim = useCallback(
+    (request: ClaimRequest): Reward | null => {
+      if (catalog === null) return null;
+      const result = claimReward(latest.current, catalog, request);
+      commit(result.state);
+      return result.reward;
+    },
+    [catalog, commit],
+  );
+
+  const trade = useCallback(
+    (request: TradeRequest): TradeResult => {
+      if (catalog === null) return { ok: false, error: 'UNKNOWN_CARD', message: 'La tienda necesita la Pokédex descargada.', price: null, offered: 0 };
+      const result = tradeCards(latest.current, catalog, request);
+      if (result.ok) commit(result.state);
+      return result;
+    },
+    [catalog, commit],
+  );
+
+  const registerDebt = useCallback((code: string): void => commit(registerOwe(latest.current, code, Date.now())), [commit]);
+  const clearDebt = useCallback((codes: readonly string[]): void => commit(clearOwes(latest.current, codes)), [commit]);
+  const settleLoss = useCallback(
+    (code: string, picks: Picks): Picks => {
+      if (catalog === null) return {};
+      const result = applyBetLoss(latest.current, catalog, code, picks);
+      commit(result.state);
+      return result.given;
+    },
+    [catalog, commit],
+  );
+  const settleWin = useCallback(
+    (code: string, picks: Picks): void => {
+      if (catalog !== null) commit(applyBetWin(latest.current, catalog, code, picks));
+    },
+    [catalog, commit],
+  );
+  const expiredDebts = useCallback((now: number): string[] => expiredOwes(latest.current, now), []);
+  const dismissNotice = useCallback(() => setNotice(null), []);
+
+  const owned = useMemo(() => ownedCards(cards, state), [cards, state]);
+  return { state, status, sync, notice, dismissNotice, flush, cards: owned, distinct: distinctOwned(state), claim, trade, registerOwe: registerDebt, clearOwe: clearDebt, settleLoss, settleWin, expiredDebts };
+}

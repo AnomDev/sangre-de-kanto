@@ -1,0 +1,19 @@
+# Netlify compila el juego en cada push a main.
+# Las variables VITE_FIREBASE_* se definen en Netlify (Site configuration > Environment variables): el .env no se sube al repositorio.
+[build]
+  command = "npm run build"
+  publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "22"
+
+# Los archivos de assets llevan el hash en el nombre: se pueden cachear para siempre.
+[[headers]]
+  for = "/assets/*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"
+
+[[headers]]
+  for = "/index.html"
+  [headers.values]
+    Cache-Control = "public, max-age=0, must-revalidate"

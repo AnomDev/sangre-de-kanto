@@ -1,0 +1,152 @@
+import { DROP_CONFIG } from './drops.ts';
+import { canFieldDeck } from './deckbuilder.ts';
+import { DECK_COMPOSITION } from './pokemonCards.ts';
+import type { CollectionState } from './collection.ts';
+import { recordBet } from './stats.ts';
+import type { Card } from './types.ts';
+
+/** Apuestas posibles de una sala: sin apuesta, una carta o cinco. Las elige quien crea la sala. */
+export const BET_OPTIONS = [0, 1, 5] as const;
+export type Bet = (typeof BET_OPTIONS)[number];
+
+export const isBet = (value: unknown): value is Bet => typeof value === 'number' && (BET_OPTIONS as readonly number[]).includes(value);
+
+export const betLabel = (bet: Bet): string => (bet === 0 ? 'Sin apuesta' : bet === 1 ? 'Apuesta: 1 carta' : `Apuesta: ${bet} cartas`);
+
+/** Cartas elegidas: número de Pokédex -> copias. */
+export type Picks = Readonly<Record<string, number>>;
+export type Owned = Readonly<Record<string, number>>;
+
+/** Cuántas cartas suman unas elegidas (ignora lo que no sea un entero positivo). */
+export const pickCount = (picks: Picks): number => Object.values(picks).reduce((total, count) => (Number.isInteger(count) && count > 0 ? total + count : total), 0);
+
+/**
+ * Cuántas cartas puede entregar como máximo quien tiene `owned` sin quedarse sin mazo posible (7 cartas distintas de coste 1, 5 de coste 2 y
+ * 3 de coste 3). Las copias repetidas siempre se pueden dar; la última copia de una carta solo si sobran cartas distintas de su coste.
+ */
+export function maxGiveable(owned: Owned, catalog: readonly Card[]): number {
+  if (!canFieldDeck(owned, catalog)) return 0;
+  let extraCopies = 0;
+  const distinctByCost: Record<number, number> = {};
+  for (const card of catalog) {
+    const copies = owned[card.id] ?? 0;
+    if (copies <= 0) continue;
+    extraCopies += copies - 1;
+    distinctByCost[card.cost] = (distinctByCost[card.cost] ?? 0) + 1;
+  }
+  let spareDistinct = 0;
+  for (const [cost, distinct] of Object.entries(distinctByCost)) spareDistinct += Math.max(0, distinct - (DECK_COMPOSITION[Number(cost)] ?? 0));
+  return extraCopies + spareDistinct;
+}
+
+/** Con esta colección se puede entrar en una sala con esa apuesta: hay al menos `bet` cartas que se pueden perder. */
+export const canAffordBet = (owned: Owned, catalog: readonly Card[], bet: Bet): boolean => bet === 0 || maxGiveable(owned, catalog) >= bet;
+
+/** Cuántas cartas debe elegir el ganador de la colección del perdedor: la apuesta, o todas las que pueda dar si tiene menos. */
+export const requiredPicks = (owned: Owned, catalog: readonly Card[], bet: Bet): number => Math.min(bet, maxGiveable(owned, catalog));
+
+function without(owned: Owned, picks: Picks): Record<string, number> {
+  const result: Record<string, number> = { ...owned };
+  for (const [id, count] of Object.entries(picks)) {
+    if (!Number.isInteger(count) || count <= 0) continue;
+    const left = (result[id] ?? 0) - count;
+    if (left > 0) result[id] = left;
+    else delete result[id];
+  }
+  return result;
+}
+
+/** Se puede añadir una copia más de `id` a la elección: el perdedor la tiene, no se pasa de la apuesta y no le deja sin mazo. */
+export function canPick(owned: Owned, catalog: readonly Card[], picks: Picks, id: string, bet: Bet): boolean {
+  if ((owned[id] ?? 0) <= (picks[id] ?? 0)) return false;
+  if (pickCount(picks) >= requiredPicks(owned, catalog, bet)) return false;
+  return canFieldDeck(without(owned, { ...picks, [id]: (picks[id] ?? 0) + 1 }), catalog);
+}
+
+export type PicksCheck = { readonly ok: true } | { readonly ok: false; readonly message: string };
+
+/**
+ * Comprueba la elección del ganador sobre la colección del perdedor: solo cartas que tiene, sin pasarse de las copias, justo el número
+ * que toca (`requiredPicks`) y sin dejarle sin cartas para armar un mazo.
+ */
+export function validatePicks(owned: Owned, catalog: readonly Card[], picks: Picks, bet: Bet): PicksCheck {
+  const known = new Set(catalog.map((card) => card.id));
+  for (const [id, count] of Object.entries(picks)) {
+    if (!known.has(id) || !Number.isInteger(count) || count < 1) return { ok: false, message: 'La elección no es válida.' };
+    if (count > (owned[id] ?? 0)) return { ok: false, message: 'Has elegido una carta que tu rival no tiene.' };
+  }
+  const need = requiredPicks(owned, catalog, bet);
+  const have = pickCount(picks);
+  if (have > need) return { ok: false, message: `Solo puedes elegir ${need} ${need === 1 ? 'carta' : 'cartas'}.` };
+  if (have < need) return { ok: false, message: `Te faltan ${need - have} por elegir.` };
+  if (!canFieldDeck(without(owned, picks), catalog)) return { ok: false, message: 'Con esa elección tu rival se quedaría sin cartas para armar un mazo.' };
+  return { ok: true };
+}
+
+/** Códigos de sala cuya apuesta se recuerda, y cuánto tiempo (ms) antes de olvidarla si nadie la resuelve. */
+export const OWES_MAX_AGE_MS = 3 * 24 * 60 * 60 * 1000;
+
+export interface Owe {
+  readonly code: string;
+  readonly at: number;
+}
+
+const withKey = (state: CollectionState, key: string): CollectionState => ({ ...state, claimed: [...state.claimed, key].slice(-DROP_CONFIG.rememberedClaims) });
+
+/** Anota que este jugador puede deber cartas por una sala con apuesta (se resuelve cuando el ganador elija o la sala desaparezca). */
+export function registerOwe(state: CollectionState, code: string, now: number): CollectionState {
+  const owes = state.owes ?? [];
+  if (owes.some((owe) => owe.code === code) || state.claimed.includes(`betlose:${code}`)) return state;
+  return { ...state, owes: [...owes, { code, at: now }].slice(-10) };
+}
+
+/** Olvida las deudas de las salas indicadas (resueltas, desaparecidas o caducadas). */
+export function clearOwes(state: CollectionState, codes: readonly string[]): CollectionState {
+  const owes = (state.owes ?? []).filter((owe) => !codes.includes(owe.code));
+  if (owes.length === (state.owes ?? []).length) return state;
+  const { owes: _old, ...rest } = state;
+  return owes.length === 0 ? rest : { ...rest, owes };
+}
+
+/** Deudas que ya no hay que esperar: demasiado antiguas. */
+export const expiredOwes = (state: CollectionState, now: number): string[] => (state.owes ?? []).filter((owe) => now - owe.at > OWES_MAX_AGE_MS).map((owe) => owe.code);
+
+/** El ganador recibe las cartas elegidas. Una sala solo se cobra una vez. Las cartas desconocidas se ignoran. */
+export function applyBetWin(state: CollectionState, catalog: readonly Card[], code: string, picks: Picks): CollectionState {
+  const key = `betwin:${code}`;
+  if (state.claimed.includes(key)) return state;
+  const known = new Set(catalog.map((card) => card.id));
+  const owned: Record<string, number> = { ...state.owned };
+  let won = 0;
+  for (const [id, count] of Object.entries(picks)) {
+    if (known.has(id) && Number.isInteger(count) && count > 0) {
+      owned[id] = Math.min(99, (owned[id] ?? 0) + count);
+      won += count;
+    }
+  }
+  return withKey({ ...state, owned, stats: recordBet(state.stats, true, won) }, key);
+}
+
+/**
+ * El perdedor entrega las cartas que eligió el ganador. Una sala solo se cobra una vez. Si ya no tiene alguna (la cambió en la tienda) o dándola se
+ * quedaría sin mazo posible, esa copia no se entrega: nunca pierde más de lo elegido ni se queda sin poder jugar. Devuelve también lo que entregó.
+ */
+export function applyBetLoss(state: CollectionState, catalog: readonly Card[], code: string, picks: Picks): { readonly state: CollectionState; readonly given: Picks } {
+  const key = `betlose:${code}`;
+  if (state.claimed.includes(key)) return { state: clearOwes(state, [code]), given: {} };
+  const owned: Record<string, number> = { ...state.owned };
+  const given: Record<string, number> = {};
+  for (const [id, count] of Object.entries(picks)) {
+    for (let copy = 0; copy < (Number.isInteger(count) ? count : 0); copy++) {
+      if ((owned[id] ?? 0) <= 0) break;
+      const trial = { ...owned, [id]: owned[id] - 1 };
+      if (trial[id] === 0) delete trial[id];
+      if (!canFieldDeck(trial, catalog)) break;
+      Object.keys(owned).forEach((k) => delete owned[k]);
+      Object.assign(owned, trial);
+      given[id] = (given[id] ?? 0) + 1;
+    }
+  }
+  const lost = Object.values(given).reduce((sum, count) => sum + count, 0);
+  return { state: clearOwes(withKey({ ...state, owned, stats: recordBet(state.stats, false, lost) }, key), [code]), given };
+}
