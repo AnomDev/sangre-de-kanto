@@ -8,21 +8,23 @@ import { t } from '../i18n/index.ts';
  */
 export const TYPE_BEATS: Readonly<Record<string, readonly string[]>> = {
   normal: [],
-  fire: ['grass', 'ice', 'bug'],
+  fire: ['grass', 'ice', 'bug', 'steel'],
   water: ['fire', 'ground', 'rock'],
   electric: ['water', 'flying'],
   grass: ['water', 'ground', 'rock'],
   ice: ['grass', 'ground', 'flying', 'dragon'],
-  fighting: ['normal', 'ice', 'rock'],
+  fighting: ['normal', 'ice', 'rock', 'dark', 'steel'],
   poison: ['grass', 'fairy'],
-  ground: ['fire', 'electric', 'poison', 'rock'],
+  ground: ['fire', 'electric', 'poison', 'rock', 'steel'],
   flying: ['grass', 'fighting', 'bug'],
   psychic: ['fighting', 'poison'],
-  bug: ['grass', 'psychic'],
+  bug: ['grass', 'psychic', 'dark'],
   rock: ['fire', 'ice', 'flying', 'bug'],
   ghost: ['psychic', 'ghost'],
   dragon: ['dragon'],
-  fairy: ['fighting', 'dragon'],
+  fairy: ['fighting', 'dragon', 'dark'],
+  steel: ['ice', 'rock', 'fairy'],
+  dark: ['psychic', 'ghost'],
 };
 
 export const TYPE_LABELS: Readonly<Record<string, string>> = {
@@ -42,6 +44,8 @@ export const TYPE_LABELS: Readonly<Record<string, string>> = {
   get ghost() { return t('Fantasma'); },
   get dragon() { return t('Dragón'); },
   get fairy() { return t('Hada'); },
+  get steel() { return t('Acero'); },
+  get dark() { return t('Siniestro'); },
 };
 
 /** Máximo de rivales que cuentan a favor, en contra y de aliadas del mismo tipo que cuentan por afinidad. */

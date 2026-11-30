@@ -2,7 +2,7 @@ import type { Card } from './types.ts';
 
 /*
  * TABLA DE DROPS. Todo lo que se puede ajustar del sistema de premios está en este objeto: sube o baja los números y listo.
- * Cada victoria da una carta de las 151. Primero se elige el COSTE con `costWeights` y después una carta de ese coste, con más o menos
+ * Cada victoria da una carta de las 386 (Kanto, Johto y Hoenn, todas desde el primer día). Primero se elige el COSTE con `costWeights` y después una carta de ese coste, con más o menos
  * suerte según `cardMultipliers` y `unownedMultiplier`.
  *
  * Ojo: el coste NO es la rareza. Hay cartas de coste 3 flojas (Blastoise, poder 4) y de coste 1 buenas (Abra, poder 5); por eso cada carta
@@ -14,6 +14,7 @@ export const DROP_CONFIG = {
   /** Ajuste fino por número de Pokédex dentro de su coste. Las que no figuran valen 1. */
   cardMultipliers: {
     '137': 2,
+    // Kanto
     '144': 0.3,
     '145': 0.3,
     '146': 0.3,
@@ -21,6 +22,31 @@ export const DROP_CONFIG = {
     '149': 0.4,
     '150': 0.1,
     '151': 0.15,
+    // Johto: perros legendarios, Lugia y Ho-Oh, Celebi y la línea de Larvitar (el «pseudolegendario» de la región)
+    '243': 0.3,
+    '244': 0.3,
+    '245': 0.3,
+    '246': 0.6,
+    '248': 0.4,
+    '249': 0.15,
+    '250': 0.15,
+    '251': 0.15,
+    // Hoenn: Regis, Latias y Latios, los tres grandes, Jirachi, Deoxys Slaking (poder 8) y las líneas de Bagon y Beldum
+    '289': 0.6,
+    '371': 0.6,
+    '373': 0.4,
+    '374': 0.6,
+    '376': 0.4,
+    '377': 0.3,
+    '378': 0.3,
+    '379': 0.3,
+    '380': 0.25,
+    '381': 0.25,
+    '382': 0.1,
+    '383': 0.1,
+    '384': 0.1,
+    '385': 0.15,
+    '386': 0.1,
   } as Readonly<Record<string, number>>,
   /** Las cartas que aún no tienes salen esta cantidad de veces más a menudo, para que la colección avance (1 = sin ayuda). */
   unownedMultiplier: 1.5,
@@ -44,13 +70,17 @@ export const DROP_CONFIG = {
 } as const;
 
 /**
- * Colección con la que empieza todo el mundo (número de Pokédex -> copias). Los tres iniciales y Pidgey vienen por duplicado: con dos
- * copias ya se puede evolucionar. Tiene que permitir armar un mazo 7/5/3: 9 cartas distintas de coste 1, 5 de coste 2 y 4 de coste 3.
+ * Colección con la que empieza todo el mundo (número de Pokédex -> copias). Los tres iniciales de Kanto, Pidgey y Eevee vienen por duplicado: con dos
+ * copias ya se puede evolucionar (Eevee, además, enseña a elegir la forma). Lleva cartas de las tres regiones, incluidos los dos tipos nuevos (Sneasel es
+ * Siniestro y Steelix, Acero). Tiene que permitir armar un mazo 7/5/3: 16 cartas distintas de coste 1, 7 de coste 2 y 6 de coste 3.
  */
 export const STARTER_COLLECTION: Readonly<Record<string, number>> = {
   '1': 2, '4': 2, '7': 2, '16': 2, '10': 1, '13': 1, '19': 1, '21': 1, '25': 1,
   '77': 1, '95': 1, '108': 1, '113': 1, '137': 1,
   '38': 1, '73': 1, '126': 1, '131': 1,
+  '133': 2, '152': 1, '155': 1, '158': 1, '252': 1, '255': 1, '258': 1,
+  '215': 1, '315': 1,
+  '208': 1, '344': 1,
 };
 
 export type Outcome = 'win' | 'loss' | 'draw';

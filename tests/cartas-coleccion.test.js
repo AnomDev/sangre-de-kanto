@@ -13,7 +13,7 @@ const { DROP_CONFIG, STARTER_COLLECTION, NO_PITY, dropOdds, rollDrop, advancePit
 const { COLLECTION_STORAGE_KEY, initialCollection, ownedCards, distinctOwned, claimReward, parseCollection, loadCollection, saveCollection } = collection;
 const { canAdd, validateDeck, autoComplete, saveDeck, loadSavedDeck } = builder;
 
-const catalog = JSON.parse(await readFile(new URL('./fixtures/pokedex-gen1.json', import.meta.url), 'utf8')).map(pokemonToCard);
+const catalog = JSON.parse(await readFile(new URL('./fixtures/pokedex.json', import.meta.url), 'utf8')).map(pokemonToCard);
 const byId = id => catalog.find(card => card.id === id);
 const fakeStorage = () => {
   const data = {};
@@ -209,7 +209,7 @@ test('progresión: 300 victorias llenan la colección de forma gradual, con cart
   }
   assert.equal(Object.values(state.owned).reduce((sum, copies) => sum + copies, 0), start + 300);
   assert.ok(Object.keys(state.owned).every(id => known.has(id)));
-  assert.ok(distinctOwned(state) > 80 && distinctOwned(state) < 151, `cartas distintas: ${distinctOwned(state)}`);
+  assert.ok(distinctOwned(state) > 150 && distinctOwned(state) < 300, `cartas distintas: ${distinctOwned(state)} (de 386)`);
   assert.ok(rares >= 10, `cartas de coste 3 conseguidas: ${rares}`);
 });
 
@@ -290,14 +290,14 @@ test('la IA escala con tu colección: al principio solo lleva cartas flojas y co
   assert.equal(aiCap(DROP_CONFIG.ai.extraCapEvery - 1), DROP_CONFIG.ai.baseCap);
   assert.equal(aiCap(DROP_CONFIG.ai.extraCapEvery), DROP_CONFIG.ai.baseCap + 1);
   assert.equal(aiCap(10000), DROP_CONFIG.ai.maxCap);
-  for (const distinct of [0, 18, 30, 60, 100, 151]) {
+  for (const distinct of [0, 29, 60, 100, 200, 386]) {
     const pool = aiPool(catalog, distinct, DECK_COMPOSITION);
     const deck = buildPokemonDeck(pool, seededRng(distinct + 1));
     assert.equal(deck.length, 15, `mazo de la IA con ${distinct} cartas`);
     for (const [cost, amount] of Object.entries(DECK_COMPOSITION)) assert.equal(deck.filter(card => card.cost === Number(cost)).length, amount);
   }
-  assert.ok(aiPool(catalog, 18, DECK_COMPOSITION).every(card => card.power <= aiCap(18)));
-  assert.equal(aiPool(catalog, 151, DECK_COMPOSITION).length, 151);
+  assert.ok(aiPool(catalog, 29, DECK_COMPOSITION).every(card => card.power <= aiCap(29)));
+  assert.equal(aiPool(catalog, 386, DECK_COMPOSITION).length, 386);
   const tiny = [{ ...byId('25') }, { ...byId('77') }, { ...byId('38') }];
   assert.equal(aiPool(tiny, 0, { 1: 7, 2: 5, 3: 3 }).length, 3, 'si no hay cartas suficientes devuelve todo el catálogo en vez de romper');
 });

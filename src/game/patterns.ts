@@ -27,8 +27,8 @@ export const FAMILY_LABELS: Readonly<Record<PatternFamily, string>> = {
  * - striker (fuego, eléctrico, lucha): líneas hacia delante y ataques con punta.
  * - wave (agua, hielo): arcos y pinzas frontales.
  * - grove (planta, bicho, volador): cruces que crecen en vertical.
- * - bastion (roca, tierra, normal): columnas y casillas de retaguardia.
- * - mystic (psíquico, fantasma, dragón, veneno, hada): saltos a distancia 2 sin tocar lo de en medio.
+ * - bastion (roca, tierra, normal, acero): columnas y casillas de retaguardia.
+ * - mystic (psíquico, fantasma, dragón, veneno, hada, siniestro): saltos a distancia 2 sin tocar lo de en medio.
  */
 export const PATTERN_LIBRARY: Readonly<Record<PatternFamily, Readonly<Record<PatternTier, readonly Shape[]>>>> = {
   striker: {
@@ -70,11 +70,13 @@ const FAMILY_BY_TYPE: Readonly<Record<string, PatternFamily>> = {
   rock: 'bastion',
   ground: 'bastion',
   normal: 'bastion',
+  steel: 'bastion',
   psychic: 'mystic',
   ghost: 'mystic',
   dragon: 'mystic',
   poison: 'mystic',
   fairy: 'mystic',
+  dark: 'mystic',
 };
 
 /** Familia de un tipo; los tipos desconocidos usan la de roca, tierra y normal. */

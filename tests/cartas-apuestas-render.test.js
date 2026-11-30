@@ -14,7 +14,7 @@ const { STARTER_COLLECTION } = await import(new URL('../src/game/drops.ts', impo
 const flow = await import(new URL('../src/online/betFlow.ts', import.meta.url));
 
 const { betOutcome, betPhase, debtAction, CLAIM_AFTER_SECONDS } = flow;
-const catalog = JSON.parse(await readFile(new URL('./fixtures/pokedex-gen1.json', import.meta.url), 'utf8')).map(pokemonToCard);
+const catalog = JSON.parse(await readFile(new URL('./fixtures/pokedex.json', import.meta.url), 'utf8')).map(pokemonToCard);
 const ME = 'pabcdefabcdef1';
 const RIVAL = 'pfedcbafedcba2';
 const info = (extra = {}) => ({ name: 'Revancha', bet: 5, stakes: {}, settlement: null, forfeit: null, status: 'playing', ...extra });

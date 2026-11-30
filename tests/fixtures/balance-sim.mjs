@@ -20,7 +20,7 @@ const { createMatch, getWinner, playCard, pass, getLegalMoves } = engine;
 const { chooseBestMove, chooseMoveWithMistakes } = ai;
 const { materializeDeck } = builder;
 
-export const catalog = JSON.parse(await readFile(new URL('./pokedex-gen1.json', import.meta.url), 'utf8')).map(pokemonToCard);
+export const catalog = JSON.parse(await readFile(new URL('./pokedex.json', import.meta.url), 'utf8')).map(pokemonToCard);
 evolution.setEvolutionCatalog(catalog);
 
 /**

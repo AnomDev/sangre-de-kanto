@@ -13,7 +13,7 @@ const engine = await import(new URL('../src/game/gameEngine.ts', import.meta.url
 const { seededRng } = await import(new URL('../src/game/deck.ts', import.meta.url));
 
 const rules = JSON.parse(await readFile(new URL('../database.rules.json', import.meta.url), 'utf8'));
-const collection = JSON.parse(await readFile(new URL('./fixtures/pokedex-gen1.json', import.meta.url), 'utf8')).map(pokemon.pokemonToCard);
+const collection = JSON.parse(await readFile(new URL('./fixtures/pokedex.json', import.meta.url), 'utf8')).map(pokemon.pokemonToCard);
 const { hostStartUpdate, guestStartUpdate, turnUpdate, forfeitUpdate, settlementValue, privateHandPath, presencePath, emotePath, stakePath, lobbyPath, roomRoot, dealOpeningHand } = updates;
 
 const CODE = 'KNT42';

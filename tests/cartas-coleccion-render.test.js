@@ -12,7 +12,7 @@ const { build } = await import(pathToFileURL(join(modules, 'esbuild', 'lib', 'ma
 const { pokemonToCard } = await import(new URL('../src/game/pokemonCards.ts', import.meta.url));
 const { STARTER_COLLECTION } = await import(new URL('../src/game/drops.ts', import.meta.url));
 
-const catalog = JSON.parse(await readFile(new URL('./fixtures/pokedex-gen1.json', import.meta.url), 'utf8')).map(pokemonToCard);
+const catalog = JSON.parse(await readFile(new URL('./fixtures/pokedex.json', import.meta.url), 'utf8')).map(pokemonToCard);
 const byId = id => catalog.find(card => card.id === id);
 
 let directory;
@@ -82,18 +82,19 @@ test('constructor de mazos: por defecto solo enseña tus cartas, con cuántas co
   const tiles = html.match(/data-collection-card="/g) ?? [];
   assert.equal(tiles.length, Object.keys(STARTER_COLLECTION).length);
   assert.doesNotMatch(html, /data-locked="true"/);
-  assert.match(text(html), /18 de 151/);
-  assert.match(text(html), /Solo las mías \(18\)/);
+  const starterCount = Object.keys(STARTER_COLLECTION).length;
+  assert.match(text(html), new RegExp(`${starterCount} de 386`));
+  assert.match(text(html), new RegExp(`Solo las mías \\(${starterCount}\\)`));
   assert.match(html, /data-have/);
   assert.match(text(html), /Tienes ×2/);
 });
 
 test('constructor de mazos: con «Todas» las que no tienes salen bloqueadas y no se pueden añadir', () => {
   const html = view.deckBuilderView(catalog, STARTER_COLLECTION, true);
-  assert.equal((html.match(/data-collection-card="/g) ?? []).length, 151);
-  assert.equal((html.match(/data-locked="true"/g) ?? []).length, 151 - Object.keys(STARTER_COLLECTION).length);
-  assert.equal((html.match(/data-lock="/g) ?? []).length, 151 - Object.keys(STARTER_COLLECTION).length);
-  assert.match(text(html), /Todas \(151\)/);
+  assert.equal((html.match(/data-collection-card="/g) ?? []).length, 386);
+  assert.equal((html.match(/data-locked="true"/g) ?? []).length, 386 - Object.keys(STARTER_COLLECTION).length);
+  assert.equal((html.match(/data-lock="/g) ?? []).length, 386 - Object.keys(STARTER_COLLECTION).length);
+  assert.match(text(html), /Todas \(386\)/);
   const mewtwo = html.split('data-collection-card="150"')[1].split('data-collection-card=')[0];
   assert.match(mewtwo, /data-locked="true"/);
   assert.match(mewtwo, /disabled=""/);

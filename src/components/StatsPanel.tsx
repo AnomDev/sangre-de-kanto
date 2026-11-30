@@ -201,7 +201,7 @@ export function StatsPanel({ stats, owned, catalog }: StatsPanelProps) {
         <Kpi id="collection" icon="📚" label={t('Cartas distintas')} value={`${fmt(collection.distinct)} / ${fmt(catalog.length)}`} hint={t('{pct} completado', { pct: pct(percent(collection.distinct, catalog.length)) })} tone="gold" />
         <Kpi id="copies" icon="🗂️" label={t('Copias en total')} value={fmt(collection.copies)} hint={t('{n} repetidas', { n: fmt(collection.duplicates) })} />
         <Kpi id="gold" icon="👑" label={t('Cartas de oro')} value={fmt(collection.gold)} hint={t('las de coste 3')} />
-        <Kpi id="legendary" icon="🌈" label={t('Legendarios')} value={`${fmt(collection.legendary)} / ${fmt(totalLegendary)}`} hint={t('aves, Mewtwo y Mew')} />
+        <Kpi id="legendary" icon="🌈" label={t('Legendarios')} value={`${fmt(collection.legendary)} / ${fmt(totalLegendary)}`} hint={t('legendarios y singulares')} />
       </div>
       {games > 0 && <p className="mt-3 text-[0.65rem] leading-snug text-slate-500">{t('Las estadísticas se guardan con tu cuenta y empiezan a contar desde tu primera partida registrada.')}</p>}
     </section>

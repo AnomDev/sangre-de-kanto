@@ -12,12 +12,14 @@ const { EVOLUTIONS, harmonizeEvolutions, EVOLUTION_POWER_GAIN } = evolution;
 const catalog = embeddedPokedex();
 const raw = POKEDEX_ROWS.map(row => pokemonToCard(rowToSummary(row)));
 const byId = (cards, id) => cards[id - 1];
+/** Todas las evoluciones como pares [forma anterior, forma siguiente] (los que tienen varias salidas aparecen varias veces). */
+const pairs = Object.entries(EVOLUTIONS).flatMap(([from, list]) => list.map(to => [from, to]));
 
 /** Fuerza de una habilidad para comparar una evolución con su forma anterior (más alto = más potente). */
 const abilityRank = ability => (ability === undefined ? 0 : { BUFF_ALLIES: 1, DEBUFF_ENEMIES: 1, ROW_COMMANDER: 2, ROW_BLAST: 2, SELF_SURGE: 2, GLOBAL_BUFF: 3, GLOBAL_DEBUFF: 3, SMITE: 3, DRAIN: 3 }[ability.type] ?? 1);
 
 test('sin el ajuste, las estadísticas de la Pokédex dejaban evoluciones más débiles que su forma anterior (el motivo de harmonizeEvolutions)', () => {
-  const weaker = Object.entries(EVOLUTIONS).filter(([from, to]) => byId(raw, to).power <= byId(raw, Number(from)).power || byId(raw, to).influencePattern.length < byId(raw, Number(from)).influencePattern.length);
+  const weaker = pairs.filter(([from, to]) => byId(raw, to).power <= byId(raw, Number(from)).power || byId(raw, to).influencePattern.length < byId(raw, Number(from)).influencePattern.length);
   assert.ok(weaker.length >= 6, `evoluciones sin ajustar con problemas: ${weaker.length}`);
   assert.equal(byId(raw, 14).name, 'Kakuna');
   assert.ok(byId(raw, 14).power < byId(raw, 13).power, 'Kakuna tenía menos poder que Weedle');
@@ -25,7 +27,7 @@ test('sin el ajuste, las estadísticas de la Pokédex dejaban evoluciones más d
 });
 
 test('en el catálogo del juego, ninguna evolución es peor que su forma anterior: más poder, mismo o más coste, y un área al menos igual de grande', () => {
-  for (const [from, to] of Object.entries(EVOLUTIONS)) {
+  for (const [from, to] of pairs) {
     const before = byId(catalog, Number(from));
     const after = byId(catalog, to);
     const label = `${before.name} -> ${after.name}`;
@@ -50,9 +52,9 @@ test('el caso reportado: Weedle (2 de poder, 3 casillas) ya no evoluciona a un K
 
 test('el ajuste solo toca a las evoluciones que lo necesitan y no cambia nada más de ellas', () => {
   const changed = catalog.filter((card, index) => card !== raw[index] && JSON.stringify(card) !== JSON.stringify(raw[index]));
-  const evolved = new Set(Object.values(EVOLUTIONS));
+  const evolved = new Set(pairs.map(([, to]) => to));
   for (const card of changed) assert.ok(evolved.has(Number(card.id)), `${card.name} no es una evolución y cambió`);
-  assert.ok(changed.length >= 6 && changed.length <= 20, `cartas ajustadas: ${changed.length}`);
+  assert.ok(changed.length >= 6 && changed.length <= 80, `cartas ajustadas: ${changed.length}`);
   for (const card of changed) {
     const original = raw[Number(card.id) - 1];
     assert.equal(card.name, original.name);
@@ -105,9 +107,9 @@ test('una cadena de tres formas se ajusta de la primera a la última: cada una p
 test('en el tablero, evolucionar sigue dejando una carta más fuerte que la anterior, con el catálogo ajustado', () => {
   evolution.setEvolutionCatalog(catalog);
   try {
-    for (const [from, to] of Object.entries(EVOLUTIONS)) {
+    for (const [from, to] of pairs) {
       const before = byId(catalog, Number(from));
-      const evolved = evolution.evolveCard(before);
+      const evolved = evolution.evolveCard(before, String(to));
       assert.equal(evolved.name, byId(catalog, to).name);
       assert.ok(evolved.power > before.power, `${before.name} -> ${evolved.name}`);
       assert.ok(evolved.influencePattern.length >= before.influencePattern.length);

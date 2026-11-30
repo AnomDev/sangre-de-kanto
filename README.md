@@ -2,7 +2,7 @@
 
 # ⚔️ Sangre de Kanto 🃏
 
-### Juego táctico de cartas por turnos con los **151 Pokémon** de Kanto
+### Juego táctico de cartas por turnos con los **386 Pokémon** de Kanto, Johto y Hoenn
 
 *Conquista el tablero, gana las filas, evoluciona a tus Pokémon y consigue nuevas cartas en cada victoria.*
 
@@ -27,10 +27,10 @@
 
 | | |
 |---|---|
-| 🎴 **151 cartas** | Cada Pokémon de la primera generación es una carta con su coste, su poder, su tipo, su área de influencia y, a veces, una habilidad. |
+| 🎴 **386 cartas** | Cada Pokémon de las tres primeras generaciones (Kanto, Johto y Hoenn) es una carta con su coste, su poder, su tipo, su área de influencia y, a veces, una habilidad. |
 | 🤖 **IA integrada** | Juega contra el ordenador **sin conexión a internet**: la IA es un algoritmo del propio juego, no un servicio externo. |
 | 🌐 **Multijugador online** | Salas con código, lobby público y **apuestas de cartas**, sobre Firebase y sin servidor propio. |
-| 🧬 **Evoluciones y Ditto** | Evoluciona a tus Pokémon en el tablero y transforma a Ditto en cualquier carta. |
+| 🧬 **Evoluciones y Ditto** | Evoluciona a tus Pokémon en el tablero (y elige la forma de Eevee y compañía) y transforma a Ditto en cualquier carta. |
 | 🎁 **Colección** | Cada victoria te da una carta. Completa la Pokédex, cámbiala en la tienda y arma tu mazo. |
 | 📊 **Estadísticas** | Partidas, rachas, victoria más abultada, Pokémon más utilizado y mucho más. |
 | 🌍 **Español e inglés** | Cambia de idioma en **Ajustes**, al instante y sin perder la partida. |
@@ -65,15 +65,18 @@ El tablero tiene **3 filas × 5 columnas**. Tú empiezas en el extremo izquierdo
 </div>
 
 ### 🔥 Tipos
-Los **16 tipos** se enfrentan entre sí. En cada fila, tus cartas con ventaja sobre las rivales ganan poder (hasta +2), las que están en desventaja lo pierden y las de tipos afines se refuerzan entre sí.
+Los **18 tipos** (con Acero y Siniestro) se enfrentan entre sí. En cada fila, tus cartas con ventaja sobre las rivales ganan poder (hasta +2), las que están en desventaja lo pierden y las de tipos afines se refuerzan entre sí.
 
 ### 🎴 Cartas, rarezas y áreas
-- El **coste** (1 a 3) decide la rareza: 🥉 bronce, 🥈 plata y 🥇 oro. Las tres aves legendarias, Mewtwo y Mew llevan un marco holográfico 🌈.
+- El **coste** (1 a 3) decide la rareza: 🥉 bronce, 🥈 plata y 🥇 oro. Los 21 legendarios y singulares (las aves, los perros, los Regis, Mewtwo, Mew, Lugia, Rayquaza...) llevan un marco holográfico 🌈.
 - Hay **45 áreas de influencia** distintas, agrupadas en 5 familias según el tipo. Las cartas más caras alcanzan más casillas.
 - **Evolucionar nunca te deja peor:** una evolución siempre tiene más poder, al menos el mismo coste y un área igual o mayor que su forma anterior.
 
 ### 🧬 Evoluciones
 Juega una segunda copia de un Pokémon sobre el que ya tienes en el tablero y **evoluciona** sin pagar peones. Una animación de siluetas, como en los juegos clásicos, transforma la carta.
+
+- **Bebés:** Pichu, Cleffa, Igglybuff, Togepi, Tyrogue... son cartas de coste 1 que evolucionan hacia delante (Pichu → Pikachu → Raichu). No hay evoluciones hacia atrás.
+- **Varias formas:** Eevee (5 formas), Tyrogue, Gloom, Poliwhirl, Slowpoke, Wurmple, Nincada y Clamperl pueden evolucionar a más de una. Al jugar la segunda copia aparece un panel y **tú eliges la forma**.
 
 ### 🧪 Habilidades
 Se ejecutan al jugar la carta. Diez tipos distintos:
@@ -91,7 +94,7 @@ Se ejecutan al jugar la carta. Diez tipos distintos:
 | 😤 Furia | Crece por cada carta tuya en el tablero |
 | 🪞 Transformación | **Ditto** se convierte en la carta del tablero que elijas |
 
-Las evoluciones finales, las tres aves legendarias, Mewtwo y Mew tienen habilidades a medida, las más potentes del juego.
+Las evoluciones finales de las líneas de tres etapas y los 21 legendarios y singulares tienen habilidades a medida, las más potentes del juego.
 
 <br>
 

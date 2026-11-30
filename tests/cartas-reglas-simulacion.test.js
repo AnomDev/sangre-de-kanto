@@ -16,7 +16,7 @@ const { toCloud } = await import(new URL(`${base}game/cloudCollection.ts`, impor
 const { initialCollection } = await import(new URL(`${base}game/collection.ts`, import.meta.url));
 const { makeLastMove } = await import(new URL(`${base}online/syncCodec.ts`, import.meta.url));
 
-const catalog = JSON.parse(await readFile(new URL('./fixtures/pokedex-gen1.json', import.meta.url), 'utf8')).map(pokemonToCard);
+const catalog = JSON.parse(await readFile(new URL('./fixtures/pokedex.json', import.meta.url), 'utf8')).map(pokemonToCard);
 const NOW = 1700000000000;
 const CODE = 'KNT42';
 const HOST_UID = 'Xk3Lq9ZmP2aVbN7cRt5YhWd8EfG1';

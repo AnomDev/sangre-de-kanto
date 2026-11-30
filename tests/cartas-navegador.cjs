@@ -16,7 +16,7 @@ const http = require('http');
 const { spawnSync } = require('child_process');
 
 const GAME = path.resolve(__dirname, '../../../juego-cartas');
-const FIXTURE = JSON.parse(fs.readFileSync(path.resolve(__dirname, 'fixtures/pokedex-gen1.json'), 'utf8'));
+const FIXTURE = JSON.parse(fs.readFileSync(path.resolve(__dirname, 'fixtures/pokedex.json'), 'utf8'));
 const PLAYWRIGHT = process.env.SANCHO_PLAYWRIGHT || path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'), 'Programs', 'job-companion-node', 'node_modules', 'playwright');
 const { chromium } = require(PLAYWRIGHT);
 

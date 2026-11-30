@@ -159,3 +159,7 @@ export const nameDialogView = (): string => renderToStaticMarkup(<NameDialog onC
 export const rankingView = (rows: unknown, uid: string | null, myName: string | null): string =>
   renderToStaticMarkup(<Ranking uid={uid} myName={myName} total={151} onClose={noop} onChooseName={noop} initialRows={rows as never} />);
 export const exitHintView = (): string => renderToStaticMarkup(<ExitHint />);
+
+/** La pantalla de una partida con una evolución a medias: el jugador tiene que elegir una de las formas. */
+export const evolutionChoiceView = (forms: unknown, cardName: string): string =>
+  renderToStaticMarkup(<DuelScreen duel={{ ...duelOf(createMatch(), true), evolutionPending: { cardId: '133#2', cardName, row: 0, col: 0, forms: forms as never }, chooseEvolution: noop, cancelCopy: noop } as never} onRestart={noop} onExit={noop} />);

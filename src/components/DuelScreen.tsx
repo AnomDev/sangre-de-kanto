@@ -7,6 +7,7 @@ import type { Duel } from '../hooks/useDuel.ts';
 import { Board } from './Board.tsx';
 import type { FxMark } from './Board.tsx';
 import { tipFor } from './CardTip.tsx';
+import { CardImage, typeStyle } from './cardArt.tsx';
 import { EndSummary } from './EndSummary.tsx';
 import { Hand } from './Hand.tsx';
 import { Header } from './Header.tsx';
@@ -40,6 +41,7 @@ export function DuelScreen({ duel, onRestart, onReset, notices, onOpenDeckBuilde
   const { game, humanTurn } = duel;
   useDuelAudio(duel, reward);
   const copyPending = duel.copyPending ?? null;
+  const evolutionPending = duel.evolutionPending ?? null;
   const [closedAtTurn, setClosedAtTurn] = useState<number | null>(null);
   const [legendOpen, setLegendOpen] = useState(false);
   const closeLegend = useCallback(() => setLegendOpen(false), []);
@@ -68,6 +70,10 @@ export function DuelScreen({ duel, onRestart, onReset, notices, onOpenDeckBuilde
   const labels = useLabels();
   /** El botón «atrás» del móvil: cierra la leyenda y, si no, hace lo mismo que el botón de salir (con la misma confirmación si hay una partida en curso). */
   useBackHandler(true, () => {
+    if (copyPending !== null || evolutionPending !== null) {
+      duel.cancelCopy();
+      return;
+    }
     if (legendOpen) {
       setLegendOpen(false);
       return;
@@ -109,6 +115,25 @@ export function DuelScreen({ duel, onRestart, onReset, notices, onOpenDeckBuilde
           <span className="font-bold">{t('{cardName}: toca la carta del tablero en la que se transforma.', { cardName: copyPending.cardName })}</span>
           <button type="button" data-copy-plain onClick={duel.playPlain} className="rounded bg-violet-400 px-2 py-1 font-extrabold text-violet-950 hover:bg-violet-300">{t('Jugar como {cardName}', { cardName: copyPending.cardName })}</button>
           <button type="button" data-copy-cancel onClick={duel.cancelCopy} className="rounded bg-slate-700 px-2 py-1 font-bold text-slate-100 hover:bg-slate-600">{t('Cancelar')}</button>
+        </div>
+      )}
+      {evolutionPending !== null && (
+        <div data-evolution-pending role="dialog" aria-label={t('Elige la forma de la evolución')} className="flex w-full max-w-[var(--game-w)] flex-col items-center gap-1.5 rounded-lg border border-emerald-400/70 bg-emerald-950/80 px-3 py-2 text-xs text-emerald-100">
+          <span className="font-bold">{t('{cardName} puede evolucionar de varias formas. Elige una:', { cardName: evolutionPending.cardName })}</span>
+          <div className="flex flex-wrap items-stretch justify-center gap-1.5">
+            {evolutionPending.forms.map((form) => (
+              <button key={form.id} type="button" data-evolve-form={form.id} onClick={() => duel.chooseEvolution(form.id)} className="flex items-center gap-1.5 rounded-lg border border-emerald-300/60 bg-emerald-900/70 px-2 py-1 text-left hover:border-emerald-100 hover:bg-emerald-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-white">
+                <span className="relative h-9 w-9 shrink-0 rounded bg-black/30">
+                  <CardImage key={form.id} card={form} quality="thumb" className="absolute inset-0 h-full w-full p-0.5 text-sm" />
+                </span>
+                <span className="flex flex-col leading-tight">
+                  <span className="text-sm font-bold">{form.name}</span>
+                  <span className="text-[0.65rem] opacity-80">{typeStyle(form.primaryType).label} · {t('poder {power}', { power: form.power })}</span>
+                </span>
+              </button>
+            ))}
+          </div>
+          <button type="button" data-evolution-cancel onClick={duel.cancelCopy} className="rounded bg-slate-700 px-2 py-1 font-bold text-slate-100 hover:bg-slate-600">{t('Cancelar')}</button>
         </div>
       )}
       <Legend open={legendOpen} onClose={closeLegend} />

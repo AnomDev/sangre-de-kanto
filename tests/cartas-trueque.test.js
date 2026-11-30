@@ -16,7 +16,7 @@ const { canFieldDeck, isDeckComplete, validateDeck, autoComplete } = builder;
 const { TRADE_CONFIG, tradeValue, buyPrice, sellValue, offeredValue, validateTrade, tradeCards, suggestPayment, sellClass, basketPrice, euros } = trade;
 const { MAX_OWNED_COPIES } = await import(new URL('../src/game/collection.ts', import.meta.url));
 
-const catalog = JSON.parse(await readFile(new URL('./fixtures/pokedex-gen1.json', import.meta.url), 'utf8')).map(pokemonToCard);
+const catalog = JSON.parse(await readFile(new URL('./fixtures/pokedex.json', import.meta.url), 'utf8')).map(pokemonToCard);
 const byId = id => catalog.find(card => card.id === String(id));
 const fakeStorage = () => {
   const data = {};
@@ -131,8 +131,16 @@ test('no se regala nada: si quitando una carta del cambio ya llegas, se rechaza 
   assert.equal(tradeCards(stateWith(owned), catalog, { buyId: '125', pay: { ...exact, [extra]: 1 } }).ok, false);
 });
 
+/** El mazo inicial sin las dos cartas de coste 2 de Johto y Hoenn: queda justo con las cinco de Kanto, así que ninguna de ellas se puede vender. */
+const tightStarter = () => {
+  const owned = { ...STARTER_COLLECTION };
+  delete owned['215'];
+  delete owned['315'];
+  return owned;
+};
+
 test('nunca te deja sin cartas para armar un mazo: vender una carta insustituible se rechaza', () => {
-  const owned = { ...STARTER_COLLECTION, 13: 3, 72: 4 };
+  const owned = { ...tightStarter(), 13: 3, 72: 4 };
   assert.equal(canFieldDeck(owned, catalog), true);
   const worth = sellValue(byId(77));
   const cheap = catalog.find(card => card.cost === 1 && !owned[card.id] && buyPrice(card) <= worth);
@@ -369,11 +377,11 @@ test('un mazo guardado con cartas que ya no tienes deja de ser válido (el juego
   assert.ok(validateDeck(deck, catalog, gone).some(problem => /Aún no tienes Pidgey/.test(problem)));
 });
 
-test('la economía cuadra con el ritmo de drops: con unas 60 victorias se compra una carta de coste 2 con los sobrantes, pero una legendaria sigue lejos', () => {
+test('la economía cuadra con el ritmo de drops: con unas 100 victorias se compra una carta de coste 2 con los sobrantes (con 386 cartas caen menos repetidas que con 151), pero una legendaria sigue lejos', () => {
   const rng = seededRng(99);
   let state = initialCollection();
-  for (let win = 0; win < 60; win++) state = claimReward(state, catalog, { key: `e${win}`, mode: 'ai', outcome: 'win' }, { rng, today: '2026-01-01' }).state;
-  const cost2 = catalog.find(card => card.cost === 2 && !state.owned[card.id]);
+  for (let win = 0; win < 100; win++) state = claimReward(state, catalog, { key: `e${win}`, mode: 'ai', outcome: 'win' }, { rng, today: '2026-01-01' }).state;
+  const cost2 = catalog.filter(card => card.cost === 2 && !state.owned[card.id]).sort((a, b) => buyPrice(a) - buyPrice(b))[0];
   const spares = Object.fromEntries(Object.entries(state.owned).map(([id, copies]) => [id, Math.max(0, copies - 2)]).filter(([, copies]) => copies > 0));
   const spareValue = Object.entries(spares).reduce((sum, [id, copies]) => sum + copies * sellValue(byId(id)), 0);
   assert.ok(spareValue >= buyPrice(cost2), `los sobrantes (${spareValue} puntos) pagan ${cost2.name} (${buyPrice(cost2)} puntos)`);

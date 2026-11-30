@@ -70,6 +70,8 @@ export interface Move extends Position {
   readonly cardId: string;
   /** Solo con Ditto: la carta del tablero (suya o rival) en la que se transforma. Sin ella, se juega como Ditto. */
   readonly copy?: Position;
+  /** Solo al evolucionar un Pokémon con varias formas posibles: el número de Pokédex (como texto) de la que se elige. Sin él, la primera. */
+  readonly into?: string;
 }
 
 export interface CellChange extends Position {
@@ -117,7 +119,8 @@ export type EngineErrorCode =
   | 'CELL_OCCUPIED'
   | 'NOT_OWNER'
   | 'NOT_ENOUGH_PAWNS'
-  | 'INVALID_COPY';
+  | 'INVALID_COPY'
+  | 'INVALID_EVOLUTION';
 
 export type ActionResult =
   | {

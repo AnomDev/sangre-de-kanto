@@ -16,7 +16,7 @@ const { EMPTY_STATS, recordMatch, recordBet, sanitizeStats, trimStats, mostUsed,
 const { initialCollection, claimReward, parseCollection, saveCollection, COLLECTION_STORAGE_KEY } = collection;
 const { toCloud, fromCloud, MAX_META_LENGTH } = cloud;
 
-const catalog = JSON.parse(await readFile(new URL('./fixtures/pokedex-gen1.json', import.meta.url), 'utf8')).map(pokemonToCard);
+const catalog = JSON.parse(await readFile(new URL('./fixtures/pokedex.json', import.meta.url), 'utf8')).map(pokemonToCard);
 const memory = () => { const data = {}; return { data, getItem: key => (key in data ? data[key] : null), setItem: (key, value) => { data[key] = value; } }; };
 const DAY = 86_400_000;
 const T0 = Date.UTC(2026, 2, 12, 12, 0, 0);
@@ -222,7 +222,7 @@ test('las estadísticas viajan por la nube con la colección y la vuelven a dar 
   assert.deepEqual(back.owned, state.owned);
 });
 
-test('en el peor caso (5000 partidas con las 151 cartas, récords y apuestas) las estadísticas ocupan menos de la mitad de `meta`, y el recorte de seguridad conserva lo importante', () => {
+test('en el peor caso (5000 partidas con las 386 cartas, récords y apuestas) las estadísticas ocupan menos de la mitad de `meta`, y el recorte de seguridad conserva lo importante', () => {
   let s = undefined;
   const ids = catalog.map(card => card.id);
   for (let i = 0; i < 300; i++) s = recordMatch(s, match(i % 2 ? 'win' : 'loss', 20 + (i % 70), 10 + (i % 33), { played: ids.map(id => id), at: T0 + i * DAY, mode: i % 3 ? 'ai' : 'online' }));
@@ -244,8 +244,8 @@ test('en el peor caso (5000 partidas con las 151 cartas, récords y apuestas) la
   assert.deepEqual(mostUsed(trimmed, 1), mostUsed(s, 1), 'el recorte conserva a las más usadas');
 });
 
-test('las reglas de Firebase siguen admitiendo `meta` con estadísticas: es un texto de hasta 6000 caracteres', () => {
+test('las reglas de Firebase siguen admitiendo `meta` con estadísticas: es un texto de hasta 12000 caracteres', () => {
   const meta = rules.rules.users.$uid.meta['.validate'];
-  assert.match(meta, /length <= 6000/);
-  assert.equal(MAX_META_LENGTH, 6000, 'el código y las reglas usan el mismo tope');
+  assert.match(meta, /length <= 12000/);
+  assert.equal(MAX_META_LENGTH, 12000, 'el código y las reglas usan el mismo tope');
 });

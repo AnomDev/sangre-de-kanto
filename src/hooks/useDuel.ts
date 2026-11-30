@@ -7,7 +7,7 @@ import type { MatchSummary } from '../game/stats.ts';
 import type { TacticalPreview } from '../game/preview.ts';
 import type { Card, GameState, PlayerId, Position, PowerChangeKind, Score } from '../game/types.ts';
 import { useCopyPicker } from './useCopyPicker.ts';
-import type { CopyPending } from './useCopyPicker.ts';
+import type { CopyPending, EvolutionPending } from './useCopyPicker.ts';
 import { t } from '../i18n/index.ts';
 
 const AI_DELAY_MS = 800;
@@ -35,7 +35,7 @@ export interface DuelEvent {
   readonly evolvedInto?: string;
 }
 
-type Action = { readonly type: 'play'; readonly cardId: string; readonly row: number; readonly col: number; readonly copy?: Position } | { readonly type: 'pass' };
+type Action = { readonly type: 'play'; readonly cardId: string; readonly row: number; readonly col: number; readonly copy?: Position; readonly into?: string } | { readonly type: 'pass' };
 
 interface UiState {
   readonly game: GameState;
@@ -64,7 +64,7 @@ function applyAction(ui: UiState, action: Action): UiState {
     return { ...ui, game: result.state, selectedId: null, event: { player, kind: 'pass' }, recent: NO_CELLS, newCardId };
   }
   const card = game.hands[player].find((item) => item.id === action.cardId);
-  const result = playCard(game, action.cardId, action.row, action.col, action.copy);
+  const result = playCard(game, action.cardId, action.row, action.col, action.copy, action.into);
   if (!result.ok || card === undefined) return ui;
   const recent = new Set<string>([posKey(action.row, action.col), ...result.changes.map((change) => posKey(change.row, change.col)), ...result.powerChanges.map((change) => posKey(change.row, change.col))]);
   const newCardId = result.state.current === 'P1' && result.drawn !== null ? result.drawn.id : null;
@@ -100,9 +100,13 @@ export interface Duel {
   readonly summary: MatchSummary;
   /** Jugada de Ditto a medias: falta elegir la carta del tablero en la que se transforma. */
   readonly copyPending: CopyPending | null;
+  /** Evolución a medias: el Pokémon tiene varias formas posibles y falta elegir a cuál evoluciona. */
+  readonly evolutionPending: EvolutionPending | null;
+  /** Elige la forma a la que evoluciona la carta pendiente (número de Pokédex como texto) y juega. */
+  chooseEvolution(formId: string): void;
   /** Juega Ditto sin transformarlo. */
   playPlain(): void;
-  /** Descarta la jugada de Ditto a medias. */
+  /** Descarta la jugada a medias (de Ditto o de evolución). */
   cancelCopy(): void;
   /** Pulsar una carta: la elige (las demás se ocultan) o, si ya estaba elegida, la suelta y reabre la mano. */
   selectCard(cardId: string): void;
@@ -123,13 +127,13 @@ export function useDuel(makeGame: () => GameState, aiMistakeRate = 0): Duel {
   const [hoverCardId, setHoverCardId] = useState<string | null>(null);
   const [hoverCell, setHoverCell] = useState<Position | null>(null);
   const { game, selectedId } = ui;
-  const submitPlay = useCallback((cardId: string, row: number, col: number, copy?: Position) => {
-    setUi((prev) => (prev.game.status !== 'playing' || prev.game.current !== 'P1' ? prev : applyAction(prev, { type: 'play', cardId, row, col, ...(copy === undefined ? {} : { copy }) })));
+  const submitPlay = useCallback((cardId: string, row: number, col: number, copy?: Position, into?: string) => {
+    setUi((prev) => (prev.game.status !== 'playing' || prev.game.current !== 'P1' ? prev : applyAction(prev, { type: 'play', cardId, row, col, ...(copy === undefined ? {} : { copy }), ...(into === undefined ? {} : { into }) })));
     setHoverCell(null);
     setHoverCardId(null);
   }, []);
   const picker = useCopyPicker(game, submitPlay);
-  const { pending: copyPending, cancel: cancelCopy } = picker;
+  const { pending: copyPending, evolution: evolutionPending, cancel: cancelCopy } = picker;
 
   useEffect(() => {
     if (game.status !== 'playing' || game.current !== 'AI') return undefined;
@@ -157,7 +161,7 @@ export function useDuel(makeGame: () => GameState, aiMistakeRate = 0): Duel {
 
   const humanTurn = game.status === 'playing' && game.current === 'P1';
   const hand = game.hands.P1;
-  const activeId = humanTurn ? (copyPending?.cardId ?? hoverCardId ?? selectedId) : null;
+  const activeId = humanTurn ? (copyPending?.cardId ?? evolutionPending?.cardId ?? hoverCardId ?? selectedId) : null;
   const activeCard = activeId === null ? null : (hand.find((item) => item.id === activeId) ?? null);
 
   const validCells = useMemo(() => (copyPending !== null ? picker.targets : activeCard === null ? NO_CELLS : getValidCells(game, activeCard.id)), [game, activeCard, copyPending, picker.targets]);
@@ -175,6 +179,7 @@ export function useDuel(makeGame: () => GameState, aiMistakeRate = 0): Duel {
 
   const hint = useMemo(() => {
     if (copyPending !== null) return t('Elige la carta del tablero en la que se transforma {cardName}.', { cardName: copyPending.cardName });
+    if (evolutionPending !== null) return t('Elige la forma a la que evoluciona {cardName}.', { cardName: evolutionPending.cardName });
     if (activeCard === null || hoverCell === null) return null;
     const error = getPlacementError(game, activeCard.id, hoverCell.row, hoverCell.col);
     if (error === null) return null;
@@ -182,7 +187,7 @@ export function useDuel(makeGame: () => GameState, aiMistakeRate = 0): Duel {
       return t('«{name}» necesita {cost} peones y esa casilla tiene {pawns}.', { name: activeCard.name, cost: activeCard.cost, pawns: game.board[hoverCell.row][hoverCell.col].pawns });
     }
     return ERROR_MESSAGES[error];
-  }, [game, activeCard, hoverCell, copyPending]);
+  }, [game, activeCard, hoverCell, copyPending, evolutionPending]);
 
   const selectCard = useCallback((cardId: string) => {
     setUi((prev) => (prev.game.status !== 'playing' || prev.game.current !== 'P1' ? prev : { ...prev, selectedId: prev.selectedId === cardId ? null : cardId }));
@@ -244,6 +249,8 @@ export function useDuel(makeGame: () => GameState, aiMistakeRate = 0): Duel {
     hoverCell,
     summary: { mine: score.totals.P1, rival: score.totals.AI, played: ui.played, evolutions: ui.evolutions },
     copyPending,
+    evolutionPending,
+    chooseEvolution: picker.chooseForm,
     playPlain: picker.playPlain,
     cancelCopy,
     selectCard,

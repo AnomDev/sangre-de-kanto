@@ -12,7 +12,8 @@ const { createMatch, getLegalMoves, playCard, pass } = await import(new URL('../
 const { summarizePokemon, pokemonToCard, costFromBst, powerFromAttack, patternFor, abilityFor, displayName, buildPokemonDeck, officialArtworkUrl, spriteUrl, pokedexId, describeAbility } = pokemon;
 const { loadPokedex, readCachedCatalog, CACHE_KEY, PokedexError, BATCH_SIZE } = service;
 
-const fixture = JSON.parse(await readFile(new URL('./fixtures/pokedex-gen1.json', import.meta.url), 'utf8'));
+const fixture = JSON.parse(await readFile(new URL('./fixtures/pokedex.json', import.meta.url), 'utf8'));
+const N = 386;
 const cardsFromFixture = fixture.map(pokemonToCard);
 
 const STAT_NAMES = ['hp', 'attack', 'defense', 'special-attack', 'special-defense', 'speed'];
@@ -114,9 +115,11 @@ test('habilidades: poison/ghost -2 o -3, hp >= 95 +2 aliados, psychic/dragon cos
   assert.match(describeAbility({ type: 'ROW_COMMANDER', value: 1 }), /\+1.*fila/);
 });
 
-test('nombres capitalizados con las excepciones de la 1.ª generación', () => {
-  assert.deepEqual(['pikachu', 'mr-mime', 'nidoran-f', 'nidoran-m', 'farfetchd', 'ho-oh', 'mewtwo'].map(displayName), ['Pikachu', 'Mr. Mime', 'Nidoran ♀', 'Nidoran ♂', "Farfetch'd", 'Ho Oh', 'Mewtwo']);
-  assert.deepEqual(cardsFromFixture.filter(card => /[^A-Za-z .'♀♂]/.test(card.name)), []);
+test('nombres capitalizados con las excepciones de las tres primeras generaciones', () => {
+  assert.deepEqual(['pikachu', 'mr-mime', 'nidoran-f', 'nidoran-m', 'farfetchd', 'ho-oh', 'deoxys-normal', 'porygon2', 'mewtwo'].map(displayName), ['Pikachu', 'Mr. Mime', 'Nidoran ♀', 'Nidoran ♂', "Farfetch'd", 'Ho-Oh', 'Deoxys', 'Porygon2', 'Mewtwo']);
+  assert.deepEqual(cardsFromFixture.filter(card => /[^A-Za-z0-9 .'♀♂-]/.test(card.name)), []);
+  assert.equal(cardsFromFixture[385].name, 'Deoxys');
+  assert.equal(cardsFromFixture[249].name, 'Ho-Oh');
 });
 
 test('la carta resultante tiene exactamente los campos pedidos y las imágenes oficiales por id', () => {
@@ -131,15 +134,16 @@ test('la carta resultante tiene exactamente los campos pedidos y las imágenes o
   assert.ok('ability' in pokemonToCard(fixture[93]), 'Gengar tiene habilidad');
 });
 
-test('los 151 Pokémon reales se convierten en 151 cartas válidas con los valores esperados', () => {
-  assert.equal(fixture.length, 151);
-  assert.deepEqual(fixture.map(item => item.id), Array.from({ length: 151 }, (_, index) => index + 1));
-  assert.equal(cardsFromFixture.length, 151);
-  assert.equal(new Set(cardsFromFixture.map(card => card.id)).size, 151);
+test('los 386 Pokémon reales (Kanto, Johto y Hoenn) se convierten en 386 cartas válidas con los valores esperados', () => {
+  assert.equal(fixture.length, N);
+  assert.deepEqual(fixture.map(item => item.id), Array.from({ length: N }, (_, index) => index + 1));
+  assert.equal(cardsFromFixture.length, N);
+  assert.equal(new Set(cardsFromFixture.map(card => card.id)).size, N);
   for (const card of cardsFromFixture) { assert.deepEqual(validateCard(card), [], card.name); assert.ok(card.power >= 1 && card.power <= 8 && card.cost >= 1 && card.cost <= 3 && card.imageUrl.endsWith(`/${card.id}.png`), card.name); }
   const count = key => cardsFromFixture.reduce((map, card) => { const value = key(card); map[value] = (map[value] || 0) + 1; return map; }, {});
-  assert.deepEqual(count(card => card.cost), { 1: 60, 2: 54, 3: 37 });
-  assert.deepEqual(count(card => card.ability?.type ?? 'ninguna'), { ninguna: 113, DEBUFF_ENEMIES: 5, BUFF_ALLIES: 11, ROW_COMMANDER: 3, ROW_BLAST: 3, GLOBAL_BUFF: 3, GLOBAL_DEBUFF: 2, SMITE: 4, DRAIN: 4, SELF_SURGE: 2, TRANSFORM: 1 });
+  assert.deepEqual(count(card => card.cost), { 1: 151, 2: 148, 3: 87 });
+  assert.deepEqual(count(card => card.primaryType), { grass: 33, fire: 26, water: 70, bug: 34, normal: 55, poison: 18, electric: 19, ground: 17, fairy: 7, fighting: 13, psychic: 23, rock: 21, ghost: 8, ice: 12, dragon: 10, dark: 9, steel: 11 }, 'los 18 tipos');
+  assert.deepEqual(count(card => card.ability?.type ?? 'ninguna'), { ninguna: 283, GLOBAL_BUFF: 8, ROW_BLAST: 10, SMITE: 10, ROW_COMMANDER: 12, DEBUFF_ENEMIES: 10, DRAIN: 11, BUFF_ALLIES: 29, GLOBAL_DEBUFF: 6, SELF_SURGE: 6, TRANSFORM: 1 });
   const by = name => cardsFromFixture.find(card => card.name === name);
   const shape = card => [card.cost, card.power, card.primaryType, card.ability?.type ?? null, card.ability?.value ?? null];
   assert.deepEqual(shape(by('Pikachu')), [1, 3, 'electric', null, null]);
@@ -200,25 +204,25 @@ test('una partida con mazos Pokémon distintos para cada jugador se juega entera
   assert.ok(abilityTriggers > 0, 'alguna habilidad afectó a otra carta: ' + abilityTriggers + ' (' + destroyed + ' destrucciones)');
 });
 
-test('loadPokedex descarga 151 Pokémon en lotes de 25 concurrentes, filtra y guarda en caché', async () => {
+test('loadPokedex descarga los 386 Pokémon en lotes de 25 concurrentes, filtra y guarda en caché', async () => {
   const storage = memoryStorage();
   const starts = [];
   const net = fakeFetch({ delay: 3, onStart: (id, finished) => starts.push([id, finished]) });
   const progress = [];
   const result = await loadPokedex({ fetchFn: net.fn, storage, onProgress: value => progress.push(value) });
   assert.equal(result.fromCache, false);
-  assert.equal(result.cards.length, 151);
+  assert.equal(result.cards.length, N);
   assert.deepEqual(result.cards, cardsFromFixture, 'las cartas salen del resumen filtrado');
   assert.equal(BATCH_SIZE, 25);
   assert.equal(net.peak(), 25, 'como mucho 25 peticiones a la vez');
-  assert.equal([...net.calls.values()].reduce((a, b) => a + b, 0), 151, 'una petición por Pokémon');
+  assert.equal([...net.calls.values()].reduce((a, b) => a + b, 0), N, 'una petición por Pokémon');
   for (const [id, finished] of starts) assert.ok(finished >= Math.floor((id - 1) / 25) * 25, `el Pokémon ${id} no empieza hasta acabar el lote anterior`);
-  assert.deepEqual(progress[0], { done: 0, total: 151 });
-  assert.deepEqual(progress.at(-1), { done: 151, total: 151 });
+  assert.deepEqual(progress[0], { done: 0, total: N });
+  assert.deepEqual(progress.at(-1), { done: N, total: N });
   assert.ok(progress.every((value, index) => index === 0 || value.done === progress[index - 1].done + 1), 'el progreso avanza de uno en uno');
   const stored = storage.data.get(CACHE_KEY);
   assert.ok(stored, 'guardado bajo corona_indigo_deck_v1');
-  assert.ok(stored.length < 100 * 1024, 'la caché es ligera: ' + stored.length + ' bytes');
+  assert.ok(stored.length < 200 * 1024, 'la caché es ligera: ' + stored.length + ' bytes');
   for (const forbidden of ['moves', 'game_indices', 'past_abilities', 'held_items', 'location_area_encounters', 'sprites']) assert.equal(stored.includes('"' + forbidden + '"'), false, forbidden);
   assert.equal(CACHE_KEY, 'corona_indigo_deck_v1');
 });
@@ -236,7 +240,7 @@ test('la segunda carga sale de la caché sin red y una caché manipulada o incom
   const good = JSON.parse(storage.data.get(CACHE_KEY));
   const variants = {
     'imagen apuntando a otro sitio': { ...good, cards: good.cards.map((card, index) => (index === 3 ? { ...card, imageUrl: 'https://evil.example/x.png' } : card)) },
-    'faltan cartas': { ...good, cards: good.cards.slice(0, 150) },
+    'faltan cartas': { ...good, cards: good.cards.slice(0, N - 1) },
     'versión distinta': { ...good, version: 3 },
     'sin versión': { cards: good.cards },
     'carta inválida': { ...good, cards: good.cards.map((card, index) => (index === 0 ? { ...card, cost: 9 } : card)) },
@@ -252,7 +256,7 @@ test('la segunda carga sale de la caché sin red y una caché manipulada o incom
   const net2 = fakeFetch({ delay: 0 });
   const recovered = await loadPokedex({ fetchFn: net2.fn, storage });
   assert.equal(recovered.fromCache, false);
-  assert.equal(net2.calls.size, 151, 'una caché corrupta se vuelve a descargar');
+  assert.equal(net2.calls.size, N, 'una caché corrupta se vuelve a descargar');
   assert.deepEqual(readCachedCatalog(storage), cardsFromFixture, 'y se vuelve a guardar bien');
 });
 
@@ -286,7 +290,7 @@ test('un Pokémon que falla se reintenta; un 404 no; y si sigue fallando no se g
   const storage = memoryStorage();
   const flaky = fakeFetch({ delay: 0, failures: { 7: { times: 2, status: 503 } } });
   const ok = await loadPokedex({ fetchFn: flaky.fn, storage, retryDelayMs: 0 });
-  assert.equal(ok.cards.length, 151);
+  assert.equal(ok.cards.length, N);
   assert.equal(flaky.calls.get(7), 3, 'dos fallos y un éxito');
 
   const broken = memoryStorage();
@@ -305,7 +309,7 @@ test('un Pokémon que falla se reintenta; un 404 no; y si sigue fallando no se g
   await assert.rejects(loadPokedex({ fetchFn: missing.fn, storage: memoryStorage(), retryDelayMs: 0 }), PokedexError);
   assert.equal(missing.calls.get(3), 1, 'un 404 no se reintenta');
 
-  const wrongId = { ...fakeFetch({ delay: 0 }), fn: async url => ({ ok: true, status: 200, json: async () => heavy(fixture[Number(String(url).split('/').pop()) % 151]) }) };
+  const wrongId = { ...fakeFetch({ delay: 0 }), fn: async url => ({ ok: true, status: 200, json: async () => heavy(fixture[Number(String(url).split('/').pop()) % N]) }) };
   await assert.rejects(loadPokedex({ fetchFn: wrongId.fn, storage: memoryStorage(), retryDelayMs: 0 }), PokedexError);
 });
 
@@ -320,9 +324,9 @@ test('la descarga se puede cancelar y funciona aunque localStorage no esté disp
   assert.ok(net.calls.size <= 25, 'no se piden más lotes tras cancelar');
 
   const noStorage = await loadPokedex({ fetchFn: fakeFetch({ delay: 0 }).fn, storage: null });
-  assert.equal(noStorage.cards.length, 151);
+  assert.equal(noStorage.cards.length, N);
   const full = { ...memoryStorage(), setItem() { throw new Error('QuotaExceededError'); } };
-  assert.equal((await loadPokedex({ fetchFn: fakeFetch({ delay: 0 }).fn, storage: full })).cards.length, 151);
+  assert.equal((await loadPokedex({ fetchFn: fakeFetch({ delay: 0 }).fn, storage: full })).cards.length, N);
   const hostile = { getItem() { throw new Error('SecurityError'); }, setItem() { throw new Error('x'); }, removeItem() { throw new Error('x'); } };
-  assert.equal((await loadPokedex({ fetchFn: fakeFetch({ delay: 0 }).fn, storage: hostile })).cards.length, 151);
+  assert.equal((await loadPokedex({ fetchFn: fakeFetch({ delay: 0 }).fn, storage: hostile })).cards.length, N);
 });

@@ -13,7 +13,7 @@ const { pokemonToCard } = await import(new URL('../src/game/pokemonCards.ts', im
 const { STARTER_COLLECTION } = await import(new URL('../src/game/drops.ts', import.meta.url));
 const { buyPrice, sellValue, suggestPayment, TRADE_CONFIG } = await import(new URL('../src/game/trade.ts', import.meta.url));
 
-const catalog = JSON.parse(await readFile(new URL('./fixtures/pokedex-gen1.json', import.meta.url), 'utf8')).map(pokemonToCard);
+const catalog = JSON.parse(await readFile(new URL('./fixtures/pokedex.json', import.meta.url), 'utf8')).map(pokemonToCard);
 const byId = id => catalog.find(card => card.id === String(id));
 const OWNED = { ...STARTER_COLLECTION, 13: 3, 10: 3, 19: 3, 21: 2, 72: 4, 54: 3, 66: 1 };
 
@@ -51,7 +51,7 @@ test('tienda: sin elegir nada enseña las cartas con su precio y explica la pér
   assert.match(html, /data-shop-empty/);
   assert.doesNotMatch(html, /data-shop-offer/);
   const cards = html.match(/data-shop-card="/g) ?? [];
-  assert.equal(cards.length, 151, 'por defecto se ofrecen las 151: se pueden comprar tantas copias como se quiera');
+  assert.equal(cards.length, 386, 'por defecto se ofrecen las 386: se pueden comprar tantas copias como se quiera');
   const electabuzz = section(html, 'data-shop-card="125"');
   assert.match(electabuzz, new RegExp(`data-price="${buyPrice(byId(125))}"`));
   assert.match(electabuzz, new RegExp(`${buyPrice(byId(125))} €`));
@@ -68,7 +68,7 @@ test('tienda: sin elegir nada enseña las cartas con su precio y explica la pér
 
 test('tienda: el filtro de las que me faltan cuenta las cartas que aún no tienes y desactivado enseña todas', () => {
   const html = view.shopView(catalog, OWNED, null, null, {});
-  assert.match(text(html), new RegExp(`Todas \\(151\\)`));
+  assert.match(text(html), new RegExp(`Todas \\(386\\)`));
   assert.match(html, /data-shop-missing="true" aria-pressed="false"/);
   assert.doesNotMatch(html, /data-shop-buyable/);
 });
@@ -112,7 +112,10 @@ test('tienda: una oferta corta, de sobra o que rompe el mazo se explica y no se 
   const over = view.shopView(catalog, OWNED, null, '125', { ...suggestPayment(OWNED, catalog, '125'), 66: 1 });
   assert.equal(confirmDisabled(over), true);
   assert.match(text(over), /Te sobra/);
-  const breaking = view.shopView(catalog, OWNED, null, '66', { 77: 1 });
+  const tight = { ...OWNED };
+  delete tight[215];
+  delete tight[315];
+  const breaking = view.shopView(catalog, tight, null, '66', { 77: 1 });
   assert.equal(confirmDisabled(breaking), true);
   assert.match(text(breaking), /sin cartas distintas para armar un mazo/);
 });

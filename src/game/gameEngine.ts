@@ -21,7 +21,7 @@ import type {
 import { CARD_LIBRARY, validateCard } from './cards.ts';
 import { shuffle } from './deck.ts';
 import { typeBreakdown } from './elements.ts';
-import { canEvolveOnto, evolveCard } from './evolution.ts';
+import { canEvolveOnto, evolutionOptions, evolveCard, isEvolutionOf } from './evolution.ts';
 import { pokedexId } from './pokemonCards.ts';
 import { t } from '../i18n/index.ts';
 
@@ -33,6 +33,7 @@ export const ERROR_MESSAGES: Readonly<Record<EngineErrorCode, string>> = {
   get NOT_OWNER() { return t('Solo puedes jugar en casillas que controlas.'); },
   get NOT_ENOUGH_PAWNS() { return t('La casilla no tiene peones suficientes para el coste de la carta.'); },
   get INVALID_COPY() { return t('Ditto solo puede transformarse en una carta que esté en el tablero.'); },
+  get INVALID_EVOLUTION() { return t('Ese Pokémon no puede evolucionar a esa forma.'); },
 };
 
 export function otherPlayer(player: PlayerId): PlayerId {
@@ -249,10 +250,10 @@ interface Simulation {
  * del mismo Pokémon es una evolución: la carta del tablero se sustituye por su forma evolucionada (conservando el modificador de poder
  * que ya acumulaba) y esa forma expande su influencia y ejecuta su habilidad como si se acabara de jugar.
  */
-function simulatePlay(board: Board, card: Card, row: number, col: number, player: PlayerId, copy?: Position): Simulation {
+function simulatePlay(board: Board, card: Card, row: number, col: number, player: PlayerId, copy?: Position, into?: string): Simulation {
   const existing = board[row][col];
   if (existing.card !== null) {
-    const evolved = evolveCard({ id: card.id, power: existing.card.power }) as Card;
+    const evolved = evolveCard({ id: card.id, power: existing.card.power }, into) as Card;
     const swapped = board.map((cells, r) => (r === row ? cells.map((cell, c): Cell => (c === col ? { owner: player, pawns: 0, card: evolved, ...(existing.bonus === undefined ? {} : { bonus: existing.bonus }) } : cell)) : cells));
     const spread = resolveInfluence(swapped, evolved, row, col, player);
     const skill = applyAbility(spread.board, evolved, row, col, player);
@@ -298,15 +299,19 @@ export const canTransform = (card: Pick<Card, 'ability'>): boolean => card.abili
 /**
  * Devuelve el motivo por el que no se puede jugar esa carta ahí, o null si la jugada es legal. Además de las casillas vacías propias con
  * peones suficientes, se puede jugar sobre una carta propia del mismo Pokémon para evolucionarla, sin pagar peones. `copy` solo vale con Ditto
- * y debe apuntar a una carta del tablero.
+ * y debe apuntar a una carta del tablero. `into` solo vale al evolucionar y debe ser una de las formas del Pokémon (sin él se evoluciona a la primera).
  */
-export function getPlacementError(state: GameState, cardId: string, row: number, col: number, copy?: Position): EngineErrorCode | null {
+export function getPlacementError(state: GameState, cardId: string, row: number, col: number, copy?: Position, into?: string): EngineErrorCode | null {
   if (state.status === 'finished') return 'GAME_OVER';
   const card = state.hands[state.current].find((item) => item.id === cardId);
   if (card === undefined) return 'CARD_NOT_IN_HAND';
   if (!isInBounds(row, col)) return 'OUT_OF_BOUNDS';
   const cell = state.board[row][col];
-  if (cell.card !== null) return cell.owner === state.current && canEvolveOnto(cell.card, card) ? null : 'CELL_OCCUPIED';
+  if (cell.card !== null) {
+    if (cell.owner !== state.current || !canEvolveOnto(cell.card, card)) return 'CELL_OCCUPIED';
+    return into === undefined || isEvolutionOf(card, into) ? null : 'INVALID_EVOLUTION';
+  }
+  if (into !== undefined) return 'INVALID_EVOLUTION';
   if (cell.owner !== state.current) return 'NOT_OWNER';
   if (cell.pawns < card.cost) return 'NOT_ENOUGH_PAWNS';
   if (copy !== undefined && (!canTransform(card) || !isInBounds(copy.row, copy.col) || state.board[copy.row][copy.col].card === null)) return 'INVALID_COPY';
@@ -320,6 +325,13 @@ export function getLegalMoves(state: GameState): Move[] {
     for (let row = 0; row < BOARD_ROWS; row++) {
       for (let col = 0; col < BOARD_COLS; col++) {
         if (getPlacementError(state, card.id, row, col) !== null) continue;
+        const onBoard = state.board[row][col].card;
+        if (onBoard !== null) {
+          const forms = evolutionOptions(card);
+          if (forms.length > 1) for (const form of forms) moves.push({ cardId: card.id, row, col, into: form.id });
+          else moves.push({ cardId: card.id, row, col });
+          continue;
+        }
         moves.push({ cardId: card.id, row, col });
         if (canTransform(card)) for (const copy of getCopyTargets(state.board)) moves.push({ cardId: card.id, row, col, copy });
       }
@@ -329,11 +341,11 @@ export function getLegalMoves(state: GameState): Move[] {
 }
 
 /** Resultado que tendría la jugada (tablero final, cambios de casillas y efectos de la habilidad), sin modificar el estado. */
-export function previewPlay(state: GameState, cardId: string, row: number, col: number, copy?: Position): PreviewResult {
-  const error = getPlacementError(state, cardId, row, col, copy);
+export function previewPlay(state: GameState, cardId: string, row: number, col: number, copy?: Position, into?: string): PreviewResult {
+  const error = getPlacementError(state, cardId, row, col, copy, into);
   if (error !== null) return { ok: false, error };
   const card = state.hands[state.current].find((item) => item.id === cardId) as Card;
-  const { board, changes, powerChanges, evolution } = simulatePlay(state.board, card, row, col, state.current, copy);
+  const { board, changes, powerChanges, evolution } = simulatePlay(state.board, card, row, col, state.current, copy, into);
   return { ok: true, board, changes, powerChanges, ...(evolution === undefined ? {} : { evolution }) };
 }
 
@@ -341,12 +353,12 @@ function placeCardOnBoard(board: Board, card: Card, row: number, col: number, pl
   return board.map((cells, r) => (r === row ? cells.map((cell, c): Cell => (c === col ? { owner: player, pawns: 0, card } : cell)) : cells));
 }
 
-export function playCard(state: GameState, cardId: string, row: number, col: number, copy?: Position): ActionResult {
-  const error = getPlacementError(state, cardId, row, col, copy);
+export function playCard(state: GameState, cardId: string, row: number, col: number, copy?: Position, into?: string): ActionResult {
+  const error = getPlacementError(state, cardId, row, col, copy, into);
   if (error !== null) return { ok: false, error };
   const player = state.current;
   const card = state.hands[player].find((item) => item.id === cardId) as Card;
-  const { board, changes, powerChanges, evolution } = simulatePlay(state.board, card, row, col, player, copy);
+  const { board, changes, powerChanges, evolution } = simulatePlay(state.board, card, row, col, player, copy, into);
   const played: GameState = {
     board,
     hands: { ...state.hands, [player]: state.hands[player].filter((item) => item.id !== cardId) },

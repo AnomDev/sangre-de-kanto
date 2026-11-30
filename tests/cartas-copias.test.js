@@ -16,7 +16,7 @@ const rules = JSON.parse(await readFile(new URL('../database.rules.json', import
 const { MAX_OWNED_COPIES, initialCollection, claimReward, parseCollection, saveCollection } = collectionModule;
 const { MAX_COPIES, canAdd, addCard, validateDeck, materializeDeck, autoComplete, copyLimit, copiesOf, canFieldDeck } = deckbuilder;
 
-const catalog = JSON.parse(await readFile(new URL('./fixtures/pokedex-gen1.json', import.meta.url), 'utf8')).map(pokemonToCard);
+const catalog = JSON.parse(await readFile(new URL('./fixtures/pokedex.json', import.meta.url), 'utf8')).map(pokemonToCard);
 const byId = id => catalog.find(card => card.id === String(id));
 const memory = () => { const data = {}; return { data, getItem: key => (key in data ? data[key] : null), setItem: (key, value) => { data[key] = value; } }; };
 

@@ -10,7 +10,7 @@ const { createMatch, playCard, pass, getLegalMoves } = await import(new URL('../
 const { pokemonToCard, pokedexId, DECK_COMPOSITION, DECK_SIZE } = pokemon;
 const { MAX_COPIES, canAdd, addCard, removeCard, copiesOf, curveOf, validateDeck, isDeckComplete, materializeDeck, autoComplete, loadSavedDeck, saveDeck, clearSavedDeck, copyId, DECK_STORAGE_KEY } = builder;
 
-const collection = JSON.parse(await readFile(new URL('./fixtures/pokedex-gen1.json', import.meta.url), 'utf8')).map(pokemonToCard);
+const collection = JSON.parse(await readFile(new URL('./fixtures/pokedex.json', import.meta.url), 'utf8')).map(pokemonToCard);
 const ofCost = cost => collection.filter(card => card.cost === cost);
 const fakeStorage = (initial = {}) => {
   const data = { ...initial };

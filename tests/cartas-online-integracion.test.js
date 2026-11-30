@@ -19,7 +19,7 @@ const codec = await import(new URL('../src/online/syncCodec.ts', import.meta.url
 const pokemon = await import(new URL('../src/game/pokemonCards.ts', import.meta.url));
 const game = await import(new URL('../src/game/gameEngine.ts', import.meta.url));
 const { seededRng } = await import(new URL('../src/game/deck.ts', import.meta.url));
-const collection = JSON.parse(await readFile(new URL('./fixtures/pokedex-gen1.json', import.meta.url), 'utf8')).map(pokemon.pokemonToCard);
+const collection = JSON.parse(await readFile(new URL('./fixtures/pokedex.json', import.meta.url), 'utf8')).map(pokemon.pokemonToCard);
 
 const UID = { host: 'Ab1Cd2Ef3Gh4Ij5Kl6Mn7Op8Qr90', guest: 'Zy9Xw8Vu7Ts6Rq5Po4Nm3Lk2Ji10', eve: 'Qq1Ww2Ee3Rr4Tt5Yy6Uu7Ii8Oo90' };
 const ID = Object.fromEntries(Object.entries(UID).map(([name, uid]) => [name, identity.accountPlayerId(uid)]));

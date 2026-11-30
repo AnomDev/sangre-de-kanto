@@ -15,7 +15,7 @@ const { toEngine } = seats;
 const { createMatch, getLegalMoves, playCard, pass, scoreBoard, otherPlayer } = engine;
 const { pokemonToCard, buildPokemonDeck } = pokemon;
 
-const collection = JSON.parse(await readFile(new URL('./fixtures/pokedex-gen1.json', import.meta.url), 'utf8')).map(pokemonToCard);
+const collection = JSON.parse(await readFile(new URL('./fixtures/pokedex.json', import.meta.url), 'utf8')).map(pokemonToCard);
 const wire = value => JSON.parse(JSON.stringify(value));
 const strip = board => board.map(row => row.map(cell => { const { bonus, ...rest } = cell; return bonus ? cell : rest; }));
 

@@ -24,7 +24,7 @@ const { tradeCards, suggestPayment, buyPrice } = trade;
 const { EMPTY_STATS } = stats;
 const { checkName, nameKey, buildProfile, rankProfiles, parseProfile, profileKey, NAME_MAX } = profile;
 
-const catalog = JSON.parse(await readFile(new URL('./fixtures/pokedex-gen1.json', import.meta.url), 'utf8')).map(pokemonToCard);
+const catalog = JSON.parse(await readFile(new URL('./fixtures/pokedex.json', import.meta.url), 'utf8')).map(pokemonToCard);
 const byId = id => catalog.find(card => card.id === String(id));
 const fakeStorage = () => {
   const data = {};
@@ -197,7 +197,7 @@ test('aunque se junten Pokédex completa, mazo, deudas, partidas premiadas y est
   assert.ok(wire.meta.length <= MAX_META_LENGTH, `meta: ${wire.meta.length} de ${MAX_META_LENGTH}`);
   const back = fromCloud({ owned: wire.owned, meta: wire.meta }, catalog);
   assert.ok(back !== null);
-  assert.equal(back.seen.length, 151, 'las 151 cartas anotadas sobreviven');
+  assert.equal(back.seen.length, 386, 'las 386 cartas anotadas sobreviven');
   assert.equal(back.spent, MAX_SPENT);
   assert.deepEqual(back.deck, deck);
 });

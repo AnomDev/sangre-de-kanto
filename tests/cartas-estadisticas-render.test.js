@@ -13,7 +13,7 @@ const { pokemonToCard } = await import(new URL('../src/game/pokemonCards.ts', im
 const { recordMatch, recordBet } = await import(new URL('../src/game/stats.ts', import.meta.url));
 const { STARTER_COLLECTION } = await import(new URL('../src/game/drops.ts', import.meta.url));
 
-const catalog = JSON.parse(await readFile(new URL('./fixtures/pokedex-gen1.json', import.meta.url), 'utf8')).map(pokemonToCard);
+const catalog = JSON.parse(await readFile(new URL('./fixtures/pokedex.json', import.meta.url), 'utf8')).map(pokemonToCard);
 const noop = () => undefined;
 const T0 = Date.UTC(2026, 2, 12, 12, 0, 0);
 const DAY = 86_400_000;
@@ -212,13 +212,14 @@ test('estadísticas: la colección cuenta cartas distintas, copias, repetidas, c
   const distinct = Object.keys(OWNED).length;
   const copies = Object.values(OWNED).reduce((sum, value) => sum + value, 0);
   const repeated = Object.values(OWNED).filter(value => value > 1).length;
-  assert.equal(kpi(html, 'collection').value, `${distinct} / 151`);
-  assert.match(kpi(html, 'collection').hint, new RegExp(`${String(Math.round((1000 * distinct) / 151) / 10).replace('.', ',')} % completado`));
+  assert.equal(kpi(html, 'collection').value, `${distinct} / 386`);
+  assert.match(kpi(html, 'collection').hint, new RegExp(`${String(Math.round((1000 * distinct) / 386) / 10).replace('.', ',')} % completado`));
   assert.equal(kpi(html, 'copies').value, String(copies));
   assert.match(kpi(html, 'copies').hint, new RegExp(`${repeated} repetidas`));
   const gold = catalog.filter(card => card.cost === 3 && OWNED[card.id] > 0).length;
   assert.equal(kpi(html, 'gold').value, String(gold));
-  assert.equal(kpi(html, 'legendary').value, '2 / 5', 'Mewtwo y Mew');
+  assert.equal(kpi(html, 'legendary').value, '2 / 21', 'Mewtwo y Mew, de los 21 legendarios y singulares');
+  assert.match(kpi(html, 'legendary').hint, /legendarios y singulares/);
 });
 
 test('estadísticas: datos extraños no rompen el panel (un único Pokémon desconocido, valores en cero)', () => {

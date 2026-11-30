@@ -65,8 +65,8 @@ export function getValidCells(state: GameState, cardId: string): ReadonlySet<str
 }
 
 /** Qué pasaría en cada casilla alcanzada si se jugara `cardId` en (row, col) (y, con Ditto, transformándose en la carta de `copy`). Null si la jugada no es legal. */
-export function getTacticalPreview(state: GameState, cardId: string, row: number, col: number, copy?: Position): TacticalPreview | null {
-  const result = previewPlay(state, cardId, row, col, copy);
+export function getTacticalPreview(state: GameState, cardId: string, row: number, col: number, copy?: Position, into?: string): TacticalPreview | null {
+  const result = previewPlay(state, cardId, row, col, copy, into);
   if (!result.ok) return null;
   const card = state.hands[state.current].find((item) => item.id === cardId);
   if (card === undefined) return null;

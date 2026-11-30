@@ -13,7 +13,7 @@ const { build } = await import(pathToFileURL(join(modules, 'esbuild', 'lib', 'ma
 const { pokemonToCard } = await import(new URL('game/pokemonCards.ts', src));
 const cardArt = await import(new URL('components/cardArt.tsx', src)).catch(() => null);
 
-const catalog = JSON.parse(await readFile(new URL('./fixtures/pokedex-gen1.json', import.meta.url), 'utf8')).map(pokemonToCard);
+const catalog = JSON.parse(await readFile(new URL('./fixtures/pokedex.json', import.meta.url), 'utf8')).map(pokemonToCard);
 const byId = id => catalog.find(card => card.id === String(id));
 const themeCss = await readFile(new URL('theme.css', src), 'utf8');
 const indexCss = await readFile(new URL('index.css', src), 'utf8');
@@ -143,11 +143,11 @@ test('constructor y tienda: cada tarjeta lleva rareza, escenario y la marca que 
   assert.match(tagOf(deck, 'data-collection-card="150"'), /data-tier="3"/);
   assert.match(tagOf(deck, 'data-collection-card="150"'), /data-legendary="true"/);
   assert.match(tagOf(deck, 'data-collection-card="25"'), /data-tier="1"/);
-  assert.equal((deck.match(/tile-frame/g) ?? []).length, 151);
-  assert.ok((deck.match(/<button[^>]*\sdata-tile[\s=>]/g) ?? []).length >= 151, 'el botón principal de cada tarjeta lleva data-tile');
+  assert.equal((deck.match(/tile-frame/g) ?? []).length, 386);
+  assert.ok((deck.match(/<button[^>]*\sdata-tile[\s=>]/g) ?? []).length >= 386, 'el botón principal de cada tarjeta lleva data-tile');
   const shop = view.shopView(catalog, owned, null, null, {});
-  assert.equal((shop.match(/data-shop-card="/g) ?? []).length, 151);
-  assert.equal((shop.match(/<button[^>]*data-shop-card="\d+"[^>]*\sdata-tile/g) ?? []).length, 151);
+  assert.equal((shop.match(/data-shop-card="/g) ?? []).length, 386);
+  assert.equal((shop.match(/<button[^>]*data-shop-card="\d+"[^>]*\sdata-tile/g) ?? []).length, 386);
   assert.match(tagOf(shop, 'data-shop-card="6"'), /data-tier="3"/);
   assert.match(shop, /tile-frame/);
 });

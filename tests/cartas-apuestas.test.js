@@ -22,7 +22,7 @@ const { canFieldDeck } = builder;
 const { ROOM_NAME_MAX, LOBBY_MAX_AGE_MS, LOBBY_MAX_ROOMS, sanitizeRoomName, roomTitle, buildLobbyWire, parseLobby, parseBetInfo } = lobby;
 const { buildNewRoom, createRoomWith } = roomModel;
 
-const catalog = JSON.parse(await readFile(new URL('./fixtures/pokedex-gen1.json', import.meta.url), 'utf8')).map(pokemonToCard);
+const catalog = JSON.parse(await readFile(new URL('./fixtures/pokedex.json', import.meta.url), 'utf8')).map(pokemonToCard);
 const byId = id => catalog.find(card => card.id === String(id));
 const stateWith = owned => ({ ...initialCollection(), owned });
 const totalCopies = owned => Object.values(owned).reduce((sum, count) => sum + count, 0);
@@ -35,6 +35,13 @@ const rich = () => ({ ...STARTER_COLLECTION, 13: 3, 10: 3, 19: 3, 21: 2, 72: 4, 
 const minimal = () => {
   const owned = {};
   for (const [cost, amount] of [[1, 7], [2, 5], [3, 3]]) catalog.filter(card => card.cost === cost).slice(0, amount).forEach(card => { owned[card.id] = 1; });
+  return owned;
+};
+/** El mazo inicial sin las dos cartas de coste 2 de Johto y Hoenn: queda justo con las cinco de Kanto, así que ninguna de ellas se puede dar. */
+const tight = () => {
+  const owned = { ...STARTER_COLLECTION };
+  delete owned['215'];
+  delete owned['315'];
   return owned;
 };
 const HOST = 'pabcdefabcdef1';
@@ -51,12 +58,14 @@ test('las apuestas son tres: sin apuesta, una carta o cinco', () => {
 
 test('cuántas cartas se pueden dar: las repetidas y las que sobran de cada coste, nunca las que dejan sin mazo', () => {
   assert.equal(canFieldDeck(STARTER_COLLECTION, catalog), true);
-  assert.equal(totalCopies(STARTER_COLLECTION), 22);
-  assert.equal(maxGiveable(STARTER_COLLECTION, catalog), 7, '4 copias repetidas + 2 cartas de coste 1 que sobran + 1 de coste 3');
+  assert.equal(totalCopies(STARTER_COLLECTION), 34);
+  assert.equal(maxGiveable(STARTER_COLLECTION, catalog), 19, '5 copias repetidas + 9 cartas de coste 1 que sobran + 2 de coste 2 + 3 de coste 3');
+  assert.equal(totalCopies(tight()), 32);
+  assert.equal(maxGiveable(tight(), catalog), 17, 'sin las dos de coste 2 de Johto y Hoenn: 5 repetidas + 9 de coste 1 + 3 de coste 3');
   assert.equal(maxGiveable(minimal(), catalog), 0, 'con el mazo justo no se puede dar nada');
   assert.equal(maxGiveable({ ...minimal(), ...Object.fromEntries(Object.keys(minimal()).map(id => [id, 2])) }, catalog), 15, 'con todo por duplicado, la segunda copia de cada una');
   const everything = Object.fromEntries(catalog.map(card => [card.id, 2]));
-  assert.equal(maxGiveable(everything, catalog), 302 - 15);
+  assert.equal(maxGiveable(everything, catalog), 772 - 15);
   assert.equal(maxGiveable({}, catalog), 0);
 });
 
@@ -94,7 +103,8 @@ test('validar la elección del ganador: cartas del perdedor, justo las que tocan
   assert.match(validatePicks(owned, catalog, { 999: 1 }, 1).message, /no es válida/);
   assert.match(validatePicks(owned, catalog, { 13: 0 }, 1).message, /no es válida/);
   assert.match(validatePicks(owned, catalog, { 13: 1.5 }, 1).message, /no es válida/);
-  assert.match(validatePicks(STARTER_COLLECTION, catalog, { 77: 1 }, 1).message, /sin cartas para armar un mazo/, 'Ponyta es una de las 5 cartas de coste 2: sin ella no hay mazo');
+  assert.match(validatePicks(tight(), catalog, { 77: 1 }, 1).message, /sin cartas para armar un mazo/, 'Ponyta es una de las 5 cartas de coste 2: sin ella no hay mazo');
+  assert.equal(validatePicks(STARTER_COLLECTION, catalog, { 77: 1 }, 1).ok, true, 'con el mazo inicial completo hay dos de coste 2 de sobra');
   assert.equal(validatePicks(minimal(), catalog, {}, 5).ok, true, 'quien no puede dar nada no da nada');
   assert.equal(validatePicks(owned, catalog, {}, 0).ok, true);
 });
@@ -105,7 +115,8 @@ test('al elegir, solo se puede añadir lo que el perdedor tiene y no deja sin ma
   assert.equal(canPick(owned, catalog, { 13: 3 }, '13', 5), false, 'ya elegiste todas sus copias');
   assert.equal(canPick(owned, catalog, {}, '150', 5), false, 'no la tiene');
   assert.equal(canPick(owned, catalog, { 13: 2, 10: 2, 72: 1 }, '19', 5), false, 'ya elegiste 5');
-  assert.equal(canPick(STARTER_COLLECTION, catalog, {}, '77', 5), false, 'sin Ponyta no hay mazo');
+  assert.equal(canPick(tight(), catalog, {}, '77', 5), false, 'sin Ponyta no hay mazo');
+  assert.equal(canPick(STARTER_COLLECTION, catalog, {}, '77', 5), true, 'con las dos de coste 2 de sobra, sí se puede elegir');
   assert.equal(canPick(owned, catalog, {}, '13', 0), false, 'sin apuesta no se elige nada');
 });
 
@@ -124,7 +135,7 @@ test('el perdedor entrega las cartas elegidas, una sola vez, y nunca se queda si
   assert.deepEqual(again.state.owned, result.state.owned);
   const missing = applyBetLoss(stateWith(rich()), catalog, 'ABCDE', { 150: 1, 13: 5 });
   assert.deepEqual(missing.given, { 13: 3 }, 'solo entrega lo que de verdad tiene');
-  const protectedDeck = applyBetLoss(stateWith(STARTER_COLLECTION), catalog, 'FGHJK', { 77: 1, 1: 1 });
+  const protectedDeck = applyBetLoss(stateWith(tight()), catalog, 'FGHJK', { 77: 1, 1: 1 });
   assert.deepEqual(protectedDeck.given, { 1: 1 }, 'Ponyta no se entrega porque dejaría sin mazo');
   assert.equal(canFieldDeck(protectedDeck.state.owned, catalog), true);
 });

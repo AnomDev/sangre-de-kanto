@@ -11,7 +11,7 @@ const { encodeCard, decodeCard, encodeCell, decodeCell, encodePublicState, decod
 const { createMatch, getLegalMoves, playCard, pass } = engine;
 const { pokemonToCard, buildPokemonDeck } = pokemon;
 
-const collection = JSON.parse(await readFile(new URL('./fixtures/pokedex-gen1.json', import.meta.url), 'utf8')).map(pokemonToCard);
+const collection = JSON.parse(await readFile(new URL('./fixtures/pokedex.json', import.meta.url), 'utf8')).map(pokemonToCard);
 
 /** Lo que haría Firebase: pasar por JSON (sin undefined) y comprobar que no queda ni null, ni arrays vacíos ni objetos vacíos. */
 function throughFirebase(value) {

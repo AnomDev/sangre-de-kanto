@@ -47,13 +47,35 @@ export const deckField = (state: CollectionState): { readonly deck?: readonly st
 /** Tope de lo que se anota como gastado (no es una regla de juego: evita números imposibles en datos manipulados). */
 export const MAX_SPENT = 100_000_000;
 
-/** Lo que se guarda de las cartas que has tenido y de lo gastado en trueques (nada si no hay), igual en el navegador y en la nube. */
-export const progressFields = (state: CollectionState): { readonly seen?: readonly string[]; readonly spent?: number } => ({
-  ...(state.seen === undefined ? {} : { seen: state.seen }),
+/** Lo que se guarda de las cartas que has tenido y de lo gastado en trueques (nada si no hay), igual en el navegador y en la nube. Las cartas van como mapa de bits. */
+export const progressFields = (state: CollectionState): { readonly seen?: string; readonly spent?: number } => ({
+  ...(state.seen === undefined || state.seen.length === 0 ? {} : { seen: encodeSeen(state.seen) }),
   ...(state.spent === undefined || state.spent <= 0 ? {} : { spent: state.spent }),
 });
 
 const byPokedexNumber = (a: string, b: string): number => Number(a) - Number(b);
+
+/**
+ * Las cartas que has tenido, como un mapa de bits en hexadecimal: la carta n es el bit n-1 (cuatro cartas por dígito). Las 386 caben en 97 caracteres, frente
+ * a unos 2000 de una lista de números, y eso es espacio que `meta` (con un tope fijo en las reglas de Firebase) dedica a las estadísticas.
+ */
+export function encodeSeen(ids: readonly string[]): string {
+  const numbers = ids.map(Number).filter((id) => Number.isInteger(id) && id >= 1);
+  const digits = new Array<number>(Math.ceil(Math.max(0, ...numbers) / 4)).fill(0);
+  for (const id of numbers) digits[Math.floor((id - 1) / 4)] |= 1 << ((id - 1) % 4);
+  return digits.map((digit) => digit.toString(16)).join('');
+}
+
+/** Inversa de `encodeSeen`: las cartas (que existan en `known`) marcadas en el mapa de bits, en orden de Pokédex. Un texto que no sea hexadecimal da una lista vacía. */
+export function decodeSeen(text: string, known: ReadonlySet<string>): string[] {
+  if (!/^[0-9a-f]*$/.test(text) || text.length > 512) return [];
+  const ids: string[] = [];
+  for (let index = 0; index < text.length; index++) {
+    const digit = parseInt(text[index], 16);
+    for (let bit = 0; bit < 4; bit++) if ((digit & (1 << bit)) !== 0 && known.has(String(index * 4 + bit + 1))) ids.push(String(index * 4 + bit + 1));
+  }
+  return ids;
+}
 
 /** Cuántas cartas distintas has tenido alguna vez: las anotadas más las que tienes ahora. */
 export function seenCount(state: CollectionState): number {
@@ -136,7 +158,11 @@ export function parseCollection(raw: string | null, catalog: readonly Card[]): C
       : [];
     const stats = sanitizeStats(parsed.stats, known);
     const deck = Array.isArray(parsed.deck) && parsed.deck.length === DECK_SIZE && parsed.deck.every((id) => typeof id === 'string' && known.has(id)) ? (parsed.deck as string[]) : undefined;
-    const seen = Array.isArray(parsed.seen) ? [...new Set(parsed.seen.filter((id): id is string => typeof id === 'string' && known.has(id)))].sort(byPokedexNumber) : [];
+    const seen = typeof parsed.seen === 'string'
+      ? decodeSeen(parsed.seen, known)
+      : Array.isArray(parsed.seen)
+        ? [...new Set(parsed.seen.filter((id): id is string => typeof id === 'string' && known.has(id)))].sort(byPokedexNumber)
+        : [];
     const spent = typeof parsed.spent === 'number' && Number.isInteger(parsed.spent) && parsed.spent > 0 ? Math.min(parsed.spent, MAX_SPENT) : 0;
     return { owned, pity: { uncommon, rare }, online: { day, drops }, claimed, ...(owes.length === 0 ? {} : { owes }), ...(stats === undefined ? {} : { stats }), ...(deck === undefined ? {} : { deck }), ...(seen.length === 0 ? {} : { seen }), ...(spent === 0 ? {} : { spent }) };
   } catch {

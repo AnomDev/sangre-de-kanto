@@ -10,7 +10,7 @@ const { buildPokemonDeck, pokemonToCard } = await import(new URL('../src/game/po
 const { createMatch, createGame, playCard, pass, getLegalMoves, getWinner, scoreBoard } = engine;
 
 const N = CARD_LIBRARY.length;
-const pokedex = JSON.parse(await readFile(new URL('./fixtures/pokedex-gen1.json', import.meta.url), 'utf8')).map(pokemonToCard);
+const pokedex = JSON.parse(await readFile(new URL('./fixtures/pokedex.json', import.meta.url), 'utf8')).map(pokemonToCard);
 
 function deepFreeze(value) {
   if (value && typeof value === 'object' && !Object.isFrozen(value)) {

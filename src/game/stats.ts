@@ -2,8 +2,8 @@ import { localeTag } from '../i18n/index.ts';
 
 /*
  * ESTADÍSTICAS DEL JUGADOR. Se guardan dentro de la colección (`CollectionState.stats`), así que viajan con la cuenta a la nube y con la copia del navegador.
- * Todo son contadores pequeños y acotados: aunque se juegue durante años, ocupan unos pocos KB (el peor caso, con las 151 cartas usadas, cabe sobrado en
- * el límite de 6000 caracteres de `meta` en Firebase; lo comprueba `cartas-estadisticas.test.js`).
+ * Todo son contadores pequeños y acotados: aunque se juegue durante años, ocupan unos pocos KB (el peor caso, con las 386 cartas usadas, cabe sobrado en
+ * el límite de 12000 caracteres de `meta` en Firebase; lo comprueba `cartas-estadisticas.test.js`).
  */
 
 export type StatsMode = 'ai' | 'online';

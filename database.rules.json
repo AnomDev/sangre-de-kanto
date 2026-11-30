@@ -10,7 +10,7 @@
         "owned": {
           "$cardId": { ".validate": "$cardId.matches(/^[0-9]{1,3}$/) && newData.isNumber() && newData.val() >= 1 && newData.val() <= 99" }
         },
-        "meta": { ".validate": "newData.isString() && newData.val().length <= 6000" },
+        "meta": { ".validate": "newData.isString() && newData.val().length <= 12000" },
         "at": { ".validate": "newData.isNumber()" },
         "$other": { ".validate": false }
       }

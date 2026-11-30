@@ -16,7 +16,7 @@ export interface CloudWire {
 }
 
 /** Tamaño máximo de `meta` (las reglas de Firebase lo comprueban igual). */
-export const MAX_META_LENGTH = 6000;
+export const MAX_META_LENGTH = 12000;
 
 const metaOf = (state: CollectionState, stats: CollectionState['stats']): string =>
   JSON.stringify({ pity: state.pity, online: state.online, claimed: state.claimed, ...(state.owes === undefined || state.owes.length === 0 ? {} : { owes: state.owes }), ...(stats === undefined ? {} : { stats }), ...deckField(state), ...progressFields(state) });

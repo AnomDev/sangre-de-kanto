@@ -5,9 +5,10 @@ const ui = await import(new URL('../src/online/onlineUi.ts', import.meta.url));
 const engine = await import(new URL('../src/game/gameEngine.ts', import.meta.url));
 const { changedCells, eventFromLast, playedCell } = ui;
 const { createMatch, getLegalMoves, playCard } = engine;
+const { seededRng } = await import(new URL('../src/game/deck.ts', import.meta.url));
 
 test('changedCells: sin tablero anterior no resalta nada y tras una jugada marca la carta y lo que cambió', () => {
-  const game = createMatch();
+  const game = createMatch({ rng: seededRng(7) });
   assert.equal(changedCells(null, game.board).size, 0);
   assert.equal(changedCells(game.board, game.board).size, 0);
   const move = getLegalMoves(game)[0];

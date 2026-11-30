@@ -14,7 +14,7 @@ const { TYPE_BEATS, TYPE_LABELS, beats, strongAgainst, weakAgainst, typeBreakdow
 const { getTacticalPreview } = preview;
 const { chooseBestMove, evaluateMove } = ai;
 
-const fixture = JSON.parse(await readFile(new URL('./fixtures/pokedex-gen1.json', import.meta.url), 'utf8'));
+const fixture = JSON.parse(await readFile(new URL('./fixtures/pokedex.json', import.meta.url), 'utf8'));
 const cards = fixture.map(pokemon.pokemonToCard);
 
 const card = (id, type, power = 3, extra = {}) => ({ id, name: id, cost: 1, power, primaryType: type, influencePattern: [[0, 1]], ...extra });
@@ -28,12 +28,12 @@ function scenario(cells, hands = { P1: [], AI: [] }, firstPlayer = 'P1') {
   return { ...state, board };
 }
 
-test('la tabla de tipos cubre los 16 tipos y es coherente con los juegos', () => {
+test('la tabla de tipos cubre los 18 tipos y es coherente con los juegos', () => {
   const all = Object.keys(TYPE_BEATS);
-  assert.equal(all.length, 16);
+  assert.equal(all.length, 18);
   assert.deepEqual([...all].sort(), Object.keys(TYPE_LABELS).sort(), 'todos los tipos tienen nombre en español');
   for (const [attacker, victims] of Object.entries(TYPE_BEATS)) for (const victim of victims) assert.ok(all.includes(victim), `${attacker} -> ${victim} es un tipo desconocido`);
-  const pairs = [['water', 'fire'], ['fire', 'grass'], ['grass', 'water'], ['electric', 'water'], ['electric', 'flying'], ['ground', 'electric'], ['rock', 'flying'], ['rock', 'fire'], ['fighting', 'normal'], ['psychic', 'fighting'], ['psychic', 'poison'], ['bug', 'psychic'], ['ghost', 'psychic'], ['ice', 'dragon'], ['poison', 'grass'], ['fairy', 'dragon']];
+  const pairs = [['water', 'fire'], ['fire', 'grass'], ['grass', 'water'], ['electric', 'water'], ['electric', 'flying'], ['ground', 'electric'], ['rock', 'flying'], ['rock', 'fire'], ['fighting', 'normal'], ['psychic', 'fighting'], ['psychic', 'poison'], ['bug', 'psychic'], ['ghost', 'psychic'], ['ice', 'dragon'], ['poison', 'grass'], ['fairy', 'dragon'], ['steel', 'ice'], ['steel', 'fairy'], ['steel', 'rock'], ['fire', 'steel'], ['ground', 'steel'], ['fighting', 'steel'], ['fighting', 'dark'], ['dark', 'psychic'], ['dark', 'ghost'], ['bug', 'dark'], ['fairy', 'dark']];
   for (const [a, d] of pairs) assert.equal(beats(a, d), true, `${a} debería ganar a ${d}`);
   for (const [a, d] of pairs) assert.equal(beats(d, a), false, `${d} no debería ganar a ${a} (la ventaja no es mutua)`);
   assert.deepEqual(strongAgainst('normal'), [], 'normal no gana a nadie');
@@ -44,15 +44,22 @@ test('la tabla de tipos cubre los 16 tipos y es coherente con los juegos', () =>
   assert.equal(beats(undefined, 'fire'), false);
   assert.equal(beats('fire', undefined), false);
   assert.equal(beats('fire', 'desconocido'), false);
-  assert.deepEqual(strongAgainst('fire').sort(), ['bug', 'grass', 'ice']);
+  assert.deepEqual(strongAgainst('fire').sort(), ['bug', 'grass', 'ice', 'steel']);
+  assert.deepEqual(strongAgainst('steel').sort(), ['fairy', 'ice', 'rock']);
+  assert.deepEqual(strongAgainst('dark').sort(), ['ghost', 'psychic']);
+  assert.deepEqual(weakAgainst('steel').sort(), ['fighting', 'fire', 'ground']);
+  assert.deepEqual(weakAgainst('dark').sort(), ['bug', 'fairy', 'fighting']);
   assert.deepEqual(weakAgainst('fire').sort(), ['ground', 'rock', 'water']);
   assert.deepEqual([typeLabel('water'), typeLabel('fire'), typeLabel(undefined), typeLabel('x')], ['Agua', 'Fuego', '', 'x']);
+  assert.deepEqual([typeLabel('steel'), typeLabel('dark')], ['Acero', 'Siniestro']);
 });
 
-test('los 151 Pokémon tienen un tipo que existe en la tabla y casi todos pueden ganar o perder frente a algo', () => {
+test('los 386 Pokémon tienen un tipo que existe en la tabla y todos pueden ganar o perder frente a algo', () => {
   assert.ok(cards.every((c) => typeof c.primaryType === 'string' && c.primaryType in TYPE_BEATS), 'todos los tipos principales están en la tabla');
   const used = new Set(cards.map((c) => c.primaryType));
-  assert.ok(used.size >= 14, 'tipos distintos en la Pokédex: ' + used.size);
+  assert.equal(used.size, 17, 'tipos principales distintos: ' + used.size);
+  assert.equal(used.has('flying'), false, 'volador solo aparece como tipo secundario en estas tres generaciones');
+  assert.ok(used.has('steel') && used.has('dark'), 'Acero y Siniestro sí son tipos principales');
   for (const type of used) assert.ok(strongAgainst(type).length > 0 || weakAgainst(type).length > 0, type + ' no interactúa con nadie');
 });
 

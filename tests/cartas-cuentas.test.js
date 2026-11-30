@@ -26,7 +26,7 @@ const { registerOwe } = bets;
 const { accountPlayerId, setAccountId, getPlayerId, PLAYER_ID_KEY } = identity;
 const { validateCredentials, describeAuthError, MIN_PASSWORD_LENGTH } = authErrors;
 
-const catalog = JSON.parse(await readFile(new URL('./fixtures/pokedex-gen1.json', import.meta.url), 'utf8')).map(pokemonToCard);
+const catalog = JSON.parse(await readFile(new URL('./fixtures/pokedex.json', import.meta.url), 'utf8')).map(pokemonToCard);
 const fakeStorage = () => {
   const data = {};
   return { data, getItem: key => (key in data ? data[key] : null), setItem: (key, value) => { data[key] = value; } };

@@ -17,7 +17,7 @@ const deckbuilder = await import(new URL('../src/game/deckbuilder.ts', import.me
 const { pokemonToCard } = await import(new URL('../src/game/pokemonCards.ts', import.meta.url));
 const { STARTER_COLLECTION } = await import(new URL('../src/game/drops.ts', import.meta.url));
 
-const catalog = JSON.parse(await readFile(new URL('./fixtures/pokedex-gen1.json', import.meta.url), 'utf8')).map(pokemonToCard);
+const catalog = JSON.parse(await readFile(new URL('./fixtures/pokedex.json', import.meta.url), 'utf8')).map(pokemonToCard);
 const { t, setLanguage, getLanguage, resetLanguage, joinList, localeTag, LANGUAGE_STORAGE_KEY } = i18n;
 
 async function sources(dir, out = []) {

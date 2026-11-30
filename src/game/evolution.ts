@@ -1,17 +1,21 @@
+import { EVOLUTION_LINKS } from './pokedexData.ts';
 import { pokedexId } from './pokemonCards.ts';
 import type { Card, Offset } from './types.ts';
 
 /**
- * Siguiente forma de cada Pokémon de la primera generación (número de Pokédex -> número de Pokédex). Eevee (133) no figura:
- * tiene tres evoluciones posibles y no hay un criterio único para elegir una.
+ * Formas a las que puede evolucionar cada Pokémon (número de Pokédex -> números de Pokédex), deducidas de PokéAPI (`scripts/generar-pokedex.mjs`).
+ * Casi todos tienen una sola; unos pocos tienen varias (Eevee, Tyrogue, Gloom, Poliwhirl, Slowpoke, Wurmple, Nincada, Clamperl) y el jugador elige
+ * cuál al evolucionar. Los bebés (Pichu, Cleffa...) evolucionan hacia delante como cualquier otro: Pichu -> Pikachu -> Raichu.
  */
-export const EVOLUTIONS: Readonly<Record<number, number>> = {
-  1: 2, 2: 3, 4: 5, 5: 6, 7: 8, 8: 9, 10: 11, 11: 12, 13: 14, 14: 15, 16: 17, 17: 18, 19: 20, 21: 22, 23: 24, 25: 26, 27: 28,
-  29: 30, 30: 31, 32: 33, 33: 34, 35: 36, 37: 38, 39: 40, 41: 42, 43: 44, 44: 45, 46: 47, 48: 49, 50: 51, 52: 53, 54: 55, 56: 57,
-  58: 59, 60: 61, 61: 62, 63: 64, 64: 65, 66: 67, 67: 68, 69: 70, 70: 71, 72: 73, 74: 75, 75: 76, 77: 78, 79: 80, 81: 82, 84: 85,
-  86: 87, 88: 89, 90: 91, 92: 93, 93: 94, 96: 97, 98: 99, 100: 101, 102: 103, 104: 105, 109: 110, 111: 112, 116: 117, 118: 119,
-  120: 121, 129: 130, 138: 139, 140: 141, 147: 148, 148: 149,
-};
+export const EVOLUTIONS: Readonly<Record<number, readonly number[]>> = (() => {
+  const forms: Record<number, number[]> = {};
+  for (const [from, to] of EVOLUTION_LINKS) (forms[from] ??= []).push(to);
+  for (const list of Object.values(forms)) list.sort((a, b) => a - b);
+  return forms;
+})();
+
+/** El Pokémon tiene alguna forma a la que evolucionar. */
+export const hasEvolution = (id: number): boolean => EVOLUTIONS[id] !== undefined;
 
 let catalog: ReadonlyMap<string, Card> = new Map();
 let catalogSource: readonly Card[] | null = null;
@@ -26,26 +30,40 @@ export function setEvolutionCatalog(cards: readonly Card[] | null): void {
   catalog = new Map((cards ?? []).map((card) => [card.id, card]));
 }
 
-/** Carta en la que evoluciona `card` (la del catálogo, no una copia), o null si no evoluciona o no está en el catálogo. */
-export function evolvedForm(card: Pick<Card, 'id'>): Card | null {
+/** Las cartas (las del catálogo, no copias) en las que puede evolucionar `card`, por orden de Pokédex. Vacío si no evoluciona o no están en el catálogo. */
+export function evolutionOptions(card: Pick<Card, 'id'>): Card[] {
   const id = pokedexId(card);
   const next = id === null ? undefined : EVOLUTIONS[id];
-  return next === undefined ? null : (catalog.get(String(next)) ?? null);
+  if (next === undefined) return [];
+  return next.map((form) => catalog.get(String(form))).filter((form): form is Card => form !== undefined);
+}
+
+/** `into` es una de las formas a las que puede evolucionar `card` (número de Pokédex como texto). */
+export const isEvolutionOf = (card: Pick<Card, 'id'>, into: string): boolean => evolutionOptions(card).some((form) => form.id === into);
+
+/**
+ * Carta en la que evoluciona `card`: la forma `into` si se indica (y es válida) o, si no, la primera (la de menor número de Pokédex; la única si no hay
+ * ramas). null si no evoluciona, no está en el catálogo o `into` no es una de sus formas.
+ */
+export function evolvedForm(card: Pick<Card, 'id'>, into?: string): Card | null {
+  const options = evolutionOptions(card);
+  if (into === undefined) return options[0] ?? null;
+  return options.find((form) => form.id === into) ?? null;
 }
 
 /** Poder mínimo que gana una carta al evolucionar: evolucionar nunca deja el poder igual (hay Pokémon cuya forma evolucionada tiene el mismo ataque base). */
 export const EVOLUTION_POWER_GAIN = 1;
 
-/** La carta que queda en el tablero al evolucionar `from`: su forma evolucionada, con al menos `EVOLUTION_POWER_GAIN` más de poder base que antes. */
-export function evolveCard(from: Pick<Card, 'id' | 'power'>): Card | null {
-  const form = evolvedForm(from);
+/** La carta que queda en el tablero al evolucionar `from`: su forma evolucionada (la elegida con `into`), con al menos `EVOLUTION_POWER_GAIN` más de poder base que antes. */
+export function evolveCard(from: Pick<Card, 'id' | 'power'>, into?: string): Card | null {
+  const form = evolvedForm(from, into);
   return form === null ? null : { ...form, power: Math.max(form.power, from.power + EVOLUTION_POWER_GAIN) };
 }
 
 /** Se puede jugar `inHand` sobre `onBoard` para evolucionarla: es el mismo Pokémon (aunque sea otra copia) y tiene forma evolucionada. */
 export function canEvolveOnto(onBoard: Pick<Card, 'id'>, inHand: Pick<Card, 'id'>): boolean {
   const board = pokedexId(onBoard);
-  return board !== null && board === pokedexId(inHand) && evolvedForm(inHand) !== null;
+  return board !== null && board === pokedexId(inHand) && evolutionOptions(inHand).length > 0;
 }
 
 /** Casillas, por orden de preferencia, con las que crece el área de una evolución que habría quedado más pequeña que la de su forma anterior. */
@@ -59,18 +77,38 @@ function grownPattern(previous: readonly Offset[], own: readonly Offset[]): read
   return extra === undefined ? previous : [...previous, extra];
 }
 
+/** Pasos que hay desde el principio de la línea evolutiva hasta cada Pokémon (los bebés y los que no evolucionan de nadie, 0). */
+function chainDepths(): Map<number, number> {
+  const parents = new Map<number, number>();
+  for (const [from, to] of EVOLUTION_LINKS) parents.set(to, from);
+  const depth = new Map<number, number>();
+  const of = (id: number): number => {
+    const known = depth.get(id);
+    if (known !== undefined) return known;
+    const parent = parents.get(id);
+    const value = parent === undefined ? 0 : of(parent) + 1;
+    depth.set(id, value);
+    return value;
+  };
+  for (const [, to] of EVOLUTION_LINKS) of(to);
+  return depth;
+}
+
 /**
  * Una evolución nunca es peor que su forma anterior. Las estadísticas de la Pokédex no siempre lo cumplen (Kakuna tiene menos ataque que Weedle), y
  * como el poder, el coste y el área salen de ellas, una carta evolucionada podía ser más débil que la que se evoluciona. Recorre cada línea evolutiva
- * de menor a mayor y, si hace falta, sube la forma evolucionada hasta: poder >= el anterior + `EVOLUTION_POWER_GAIN` (lo mismo que ya exige `evolveCard`
- * en el tablero), coste >= el anterior y área con al menos tantas casillas como la anterior. Devuelve cartas nuevas sin tocar las recibidas; si
- * ya cumplen, devuelve las mismas cartas.
+ * de menor a mayor (primero los bebés, aunque tengan un número de Pokédex mayor que su evolución) y, si hace falta, sube la forma evolucionada hasta:
+ * poder >= el anterior + `EVOLUTION_POWER_GAIN` (lo mismo que ya exige `evolveCard` en el tablero), coste >= el anterior y área con al menos tantas
+ * casillas como la anterior. Con ramas, cada forma se compara con la anterior por separado. Devuelve cartas nuevas sin tocar las recibidas; si ya
+ * cumplen, devuelve las mismas cartas.
  */
 export function harmonizeEvolutions(cards: readonly Card[]): Card[] {
   const result = [...cards];
   const indexOf = new Map(result.map((card, index) => [pokedexId(card), index]));
-  for (const [fromText, toId] of Object.entries(EVOLUTIONS).sort(([a], [b]) => Number(a) - Number(b))) {
-    const fromIndex = indexOf.get(Number(fromText));
+  const depth = chainDepths();
+  const ordered = [...EVOLUTION_LINKS].sort(([fromA, toA], [fromB, toB]) => (depth.get(fromA) ?? 0) - (depth.get(fromB) ?? 0) || fromA - fromB || toA - toB);
+  for (const [fromId, toId] of ordered) {
+    const fromIndex = indexOf.get(fromId);
     const toIndex = indexOf.get(toId);
     if (fromIndex === undefined || toIndex === undefined) continue;
     const previous = result[fromIndex];

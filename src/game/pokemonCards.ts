@@ -4,7 +4,8 @@ import { t } from '../i18n/index.ts';
 
 export { patternFor } from './patterns.ts';
 
-export const POKEDEX_SIZE = 151;
+/** Cuántos Pokémon hay: Kanto, Johto y Hoenn (las tres primeras generaciones). */
+export const POKEDEX_SIZE = 386;
 
 export const officialArtworkUrl = (id: number | string): string =>
   `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/${id}.png`;
@@ -93,8 +94,10 @@ export function describeAbility(ability: Ability): string {
 }
 
 /**
- * Habilidades a medida (por número de Pokédex) que sustituyen a las de `abilityFor`: las evoluciones finales (las que son evolución de una
- * evolución), las tres aves legendarias, Mewtwo, Mew y Ditto. Son las más potentes del juego.
+ * Habilidades a medida (por número de Pokédex) que sustituyen a las de `abilityFor`: las evoluciones finales de las líneas de tres etapas (sin contar al bebé),
+ * los legendarios y singulares y Ditto. Son las más potentes del juego. Siguen el patrón de Kanto: los iniciales y las bestias de combate golpean (`SMITE`,
+ * `ROW_BLAST`), los de apoyo mejoran (`GLOBAL_BUFF`, `ROW_COMMANDER`) y los más oscuros roban (`DRAIN`) o debilitan (`GLOBAL_DEBUFF`); el valor sube con
+ * el poder y la rareza (1 a 3 para las evoluciones, 2 a 4 para los legendarios).
  */
 export const SIGNATURE_ABILITIES: Readonly<Record<number, Ability>> = {
   3: { type: 'GLOBAL_BUFF', value: 1 },
@@ -119,6 +122,51 @@ export const SIGNATURE_ABILITIES: Readonly<Record<number, Ability>> = {
   149: { type: 'ROW_COMMANDER', value: 3 },
   150: { type: 'GLOBAL_DEBUFF', value: 2 },
   151: { type: 'GLOBAL_BUFF', value: 2 },
+  // Johto: evoluciones finales
+  154: { type: 'GLOBAL_BUFF', value: 1 },
+  157: { type: 'ROW_BLAST', value: 2 },
+  160: { type: 'SMITE', value: 3 },
+  169: { type: 'DRAIN', value: 2 },
+  181: { type: 'ROW_BLAST', value: 2 },
+  182: { type: 'ROW_COMMANDER', value: 1 },
+  186: { type: 'GLOBAL_DEBUFF', value: 1 },
+  189: { type: 'ROW_COMMANDER', value: 1 },
+  230: { type: 'SMITE', value: 3 },
+  248: { type: 'DRAIN', value: 3 },
+  // Johto: legendarios y singulares
+  243: { type: 'SMITE', value: 4 },
+  244: { type: 'DRAIN', value: 4 },
+  245: { type: 'ROW_BLAST', value: 3 },
+  249: { type: 'GLOBAL_DEBUFF', value: 2 },
+  250: { type: 'GLOBAL_BUFF', value: 2 },
+  251: { type: 'ROW_COMMANDER', value: 3 },
+  // Hoenn: evoluciones finales
+  254: { type: 'SELF_SURGE', value: 1 },
+  257: { type: 'SELF_SURGE', value: 2 },
+  260: { type: 'ROW_BLAST', value: 2 },
+  267: { type: 'ROW_BLAST', value: 1 },
+  269: { type: 'SMITE', value: 2 },
+  272: { type: 'ROW_COMMANDER', value: 2 },
+  275: { type: 'DRAIN', value: 2 },
+  282: { type: 'ROW_COMMANDER', value: 2 },
+  289: { type: 'SELF_SURGE', value: 2 },
+  295: { type: 'ROW_BLAST', value: 1 },
+  306: { type: 'GLOBAL_BUFF', value: 1 },
+  330: { type: 'ROW_COMMANDER', value: 2 },
+  365: { type: 'GLOBAL_DEBUFF', value: 1 },
+  373: { type: 'ROW_COMMANDER', value: 3 },
+  376: { type: 'DRAIN', value: 3 },
+  // Hoenn: legendarios y singulares
+  377: { type: 'SMITE', value: 3 },
+  378: { type: 'ROW_BLAST', value: 3 },
+  379: { type: 'GLOBAL_BUFF', value: 2 },
+  380: { type: 'ROW_COMMANDER', value: 3 },
+  381: { type: 'DRAIN', value: 3 },
+  382: { type: 'GLOBAL_DEBUFF', value: 2 },
+  383: { type: 'SMITE', value: 4 },
+  384: { type: 'DRAIN', value: 4 },
+  385: { type: 'GLOBAL_BUFF', value: 2 },
+  386: { type: 'SELF_SURGE', value: 2 },
 };
 
 /**
@@ -142,9 +190,11 @@ const NAME_EXCEPTIONS: Readonly<Record<string, string>> = {
   'nidoran-m': 'Nidoran ♂',
   'mr-mime': 'Mr. Mime',
   farfetchd: "Farfetch'd",
+  'ho-oh': 'Ho-Oh',
+  'deoxys-normal': 'Deoxys',
 };
 
-/** Nombre para mostrar: capitalizado y con las excepciones de la primera generación. */
+/** Nombre para mostrar: capitalizado y con las excepciones de las tres primeras generaciones. */
 export function displayName(apiName: string): string {
   const exception = NAME_EXCEPTIONS[apiName];
   if (exception !== undefined) return exception;
@@ -176,12 +226,15 @@ export function pokemonToCard(summary: PokemonSummary): Card {
 export const DECK_COMPOSITION: Readonly<Record<number, number>> = { 1: 7, 2: 5, 3: 3 };
 export const DECK_SIZE = 15;
 
-/** Peso de Porygon al armar un mazo (1 = como cualquier otra carta de su coste). */
-export const PORYGON_WEIGHT = 3;
+/**
+ * Peso de Porygon al armar un mazo (1 = como cualquier otra carta de su coste). Con 151 cartas bastaba un 3 para que saliera en uno de cada cuatro mazos;
+ * con 386 hay muchas más cartas de coste 2 entre las que repartir y hace falta un 8 para mantener esa misma presencia (~24 % de los mazos, ~8 % de las manos iniciales).
+ */
+export const PORYGON_WEIGHT = 8;
 
 /**
- * Peso de cada carta al armar un mazo (por número de Pokédex; las que no figuran pesan 1). Un peso de 3 hace que una carta salga
- * unas tres veces más a menudo que una normal de su mismo coste, sin garantizarla nunca: sigue dependiendo del azar.
+ * Peso de cada carta al armar un mazo (por número de Pokédex; las que no figuran pesan 1). Un peso de N hace que una carta salga
+ * N veces más a menudo que una normal de su mismo coste, sin garantizarla nunca: sigue dependiendo del azar.
  * Porygon (137) tiene un cariño especial.
  */
 export const DECK_WEIGHTS: Readonly<Record<string, number>> = { '137': PORYGON_WEIGHT };

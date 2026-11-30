@@ -22,7 +22,7 @@ test('el error de la IA empieza en su valor máximo con la colección inicial, b
   assert.equal(aiMistakeRate(0), mistakeStart, 'con menos cartas que las iniciales no se pasa del máximo');
   assert.ok(Math.abs(aiMistakeRate(START + mistakeFadeCards / 2) - mistakeStart / 2) < 1e-12);
   assert.equal(aiMistakeRate(START + mistakeFadeCards), 0);
-  assert.equal(aiMistakeRate(151), 0);
+  assert.equal(aiMistakeRate(386), 0);
   assert.equal(aiMistakeRate(100000), 0);
   let before = Infinity;
   for (let cards = 0; cards <= 160; cards++) {
@@ -91,9 +91,9 @@ test('sin el error de la IA, el arranque sería demasiado duro: por eso existe',
 
 test('con toda la colección y su mejor mazo, el jugador experto sigue ganando casi siempre pero no siempre', () => {
   const value = rate({ owned: everything, skill: 'heuristic', deckKind: 'best' });
-  assert.ok(value > 0.55 && value < 0.95, `con las 151 cartas: ${value}`);
+  assert.ok(value > 0.55 && value < 0.95, `con las 386 cartas: ${value}`);
   const casual = rate({ owned: everything, skill: 'casual', deckKind: 'random' });
-  assert.ok(casual > 0.1 && casual < 0.6, `jugador casual con mazo aleatorio de las 151: ${casual}`);
+  assert.ok(casual > 0.1 && casual < 0.6, `jugador casual con mazo aleatorio de las 386: ${casual}`);
 });
 
 test('progresión: no hay paredes, cada partida da una carta con frecuencia razonable y la victoria no se hunde', () => {

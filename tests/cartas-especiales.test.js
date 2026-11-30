@@ -16,7 +16,7 @@ const text = await import(new URL('../src/components/abilityText.ts', import.met
 
 const { createGame, playCard, previewPlay, cellPower, getLegalMoves, getPlacementError, getCopyTargets } = engine;
 
-const fixture = JSON.parse(await readFile(new URL('./fixtures/pokedex-gen1.json', import.meta.url), 'utf8'));
+const fixture = JSON.parse(await readFile(new URL('./fixtures/pokedex.json', import.meta.url), 'utf8'));
 const cards = fixture.map(pokemon.pokemonToCard);
 const byId = id => cards[id - 1];
 
@@ -220,10 +220,14 @@ test('la vista previa de Ditto muestra la carta en la que se transforma y sus ef
   assert.equal(getTacticalPreview(state, '132', 1, 0).placed.name, 'Ditto');
 });
 
-test('cada evolución final (evolución de una evolución) tiene una habilidad a medida, (las de siempre quedan para el resto)', () => {
-  const preEvolved = new Set(Object.values(EVOLUTIONS));
-  const finals = Object.entries(EVOLUTIONS).filter(([from]) => preEvolved.has(Number(from))).map(([, to]) => to);
-  assert.deepEqual([...finals].sort((a, b) => a - b), [3, 6, 9, 12, 15, 18, 31, 34, 45, 62, 65, 68, 71, 76, 94, 149]);
+test('cada evolución final de una línea de tres etapas (sin contar al bebé) tiene una habilidad a medida, (las de siempre quedan para el resto)', async () => {
+  const { BABY_NUMBERS } = await import(new URL('../src/game/pokedexData.ts', import.meta.url));
+  const baby = new Set(BABY_NUMBERS);
+  const parentOf = new Map(Object.entries(EVOLUTIONS).flatMap(([from, list]) => list.map(to => [to, Number(from)])));
+  const stage = id => { let steps = 0; for (let current = parentOf.get(id); current !== undefined; current = parentOf.get(current)) if (!baby.has(current)) steps++; return steps; };
+  const finals = Array.from({ length: 386 }, (_, index) => index + 1).filter(id => stage(id) >= 2 && EVOLUTIONS[id] === undefined);
+  assert.deepEqual([...finals].sort((a, b) => a - b), [3, 6, 9, 12, 15, 18, 31, 34, 45, 62, 65, 68, 71, 76, 94, 149, 154, 157, 160, 169, 181, 182, 186, 189, 230, 248, 254, 257, 260, 267, 269, 272, 275, 282, 289, 295, 306, 330, 365, 373, 376]);
+  for (const id of [26, 36, 40, 184]) assert.equal(pokemon.SIGNATURE_ABILITIES[id], undefined, `${byId(id).name} es la segunda etapa sin contar al bebé: no lleva habilidad a medida`);
   const advanced = new Set(['ROW_BLAST', 'GLOBAL_BUFF', 'GLOBAL_DEBUFF', 'SMITE', 'DRAIN', 'SELF_SURGE', 'ROW_COMMANDER']);
   for (const id of finals) {
     const ability = byId(id).ability;
@@ -296,4 +300,29 @@ test('toda habilidad tiene insignia, nombre y descripción, y las restas llevan 
   assert.equal(text.abilityBadge({ type: 'TRANSFORM', value: 1 }), 'Copia');
   assert.match(pokemon.describeAbility({ type: 'GLOBAL_DEBUFF', value: 2 }), /-2.*todas las cartas rivales del tablero/);
   assert.match(pokemon.describeAbility({ type: 'TRANSFORM', value: 1 }), /transforma/);
+});
+
+test('los legendarios y singulares de Johto y Hoenn tienen habilidades potentes, como los de Kanto', async () => {
+  const { LEGENDARY_NUMBERS, MYTHICAL_NUMBERS } = await import(new URL('../src/game/pokedexData.ts', import.meta.url));
+  const all = [...LEGENDARY_NUMBERS, ...MYTHICAL_NUMBERS];
+  assert.equal(all.length, 21, 'cuatro de Kanto, seis de Johto y once de Hoenn (con Mew, Celebi, Jirachi y Deoxys)');
+  for (const id of [243, 244, 245, 249, 250, 251, 377, 378, 379, 380, 381, 382, 383, 384, 385, 386]) assert.ok(all.includes(id), byId(id).name);
+  for (const id of all) {
+    const ability = byId(id).ability;
+    assert.ok(ability !== undefined && ability.type !== 'BUFF_ALLIES' && ability.type !== 'DEBUFF_ENEMIES', byId(id).name);
+    assert.ok(ability.value >= 2, `${byId(id).name} valor ${ability.value}`);
+    assert.equal(byId(id).cost, 3, byId(id).name);
+    assert.deepEqual(ability, pokemon.SIGNATURE_ABILITIES[id], byId(id).name);
+  }
+});
+
+test('las habilidades a medida solo usan los diez tipos de habilidad que existen, con valores de 1 a 4', () => {
+  const valid = new Set(['BUFF_ALLIES', 'DEBUFF_ENEMIES', 'ROW_COMMANDER', 'ROW_BLAST', 'GLOBAL_BUFF', 'GLOBAL_DEBUFF', 'SMITE', 'DRAIN', 'SELF_SURGE', 'TRANSFORM']);
+  const entries = Object.entries(pokemon.SIGNATURE_ABILITIES);
+  assert.equal(entries.length, 63, 'las 22 de Kanto más 41 nuevas (25 evoluciones finales y 16 legendarios)');
+  for (const [id, ability] of entries) {
+    assert.ok(valid.has(ability.type), `${id}: ${ability.type}`);
+    assert.ok(Number.isInteger(ability.value) && ability.value >= 1 && ability.value <= 4, `${id}: valor ${ability.value}`);
+    assert.ok(Number(id) >= 1 && Number(id) <= 386);
+  }
 });

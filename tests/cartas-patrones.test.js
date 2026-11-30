@@ -11,7 +11,7 @@ const { createMatch, getInfluenceCells, getLegalMoves, playCard } = await import
 const { PATTERN_LIBRARY, PATTERN_FAMILIES, allPatterns, patternFor, variantIndex, tierOfCost } = patterns;
 const { buildPokemonDeck, DECK_WEIGHTS, PORYGON_WEIGHT, pokemonToCard } = pokemon;
 
-const fixture = JSON.parse(await readFile(new URL('./fixtures/pokedex-gen1.json', import.meta.url), 'utf8'));
+const fixture = JSON.parse(await readFile(new URL('./fixtures/pokedex.json', import.meta.url), 'utf8'));
 const cards = fixture.map(pokemonToCard);
 const key = shape => JSON.stringify([...shape].map(cell => cell.join(',')).sort());
 
@@ -46,18 +46,18 @@ test('cada familia conserva su forma original de la especificación como una de 
   for (const [family, shape] of Object.entries(originals)) assert.ok(PATTERN_LIBRARY[family][1].some(variant => key(variant) === key(shape)), family);
 });
 
-test('el reparto entre los 151 Pokémon es estable, variado y no se concentra en unas pocas formas', () => {
+test('el reparto entre los 386 Pokémon es estable, variado y no se concentra en unas pocas formas', () => {
   const counts = new Map();
   for (const card of cards) counts.set(key(card.influencePattern), (counts.get(key(card.influencePattern)) ?? 0) + 1);
   assert.ok(counts.size >= 40, `formas distintas en uso: ${counts.size} (antes eran 5)`);
-  assert.ok(Math.max(...counts.values()) <= 10, 'ninguna forma pasa de 10 cartas: ' + Math.max(...counts.values()));
+  assert.ok(Math.max(...counts.values()) <= 24, 'ninguna forma pasa de 24 cartas (de 386): ' + Math.max(...counts.values()));
   const library = new Set(allPatterns().map(item => key(item.shape)));
   for (const card of cards) assert.ok(library.has(key(card.influencePattern)), card.name + ' usa una forma de la biblioteca');
   assert.deepEqual(cards.map(card => key(card.influencePattern)), fixture.map(item => key(pokemonToCard(item).influencePattern)), 'determinista');
   const evolutionLines = [[1, 2, 3], [4, 5, 6], [7, 8, 9], [10, 11, 12], [25, 26], [74, 75, 76], [92, 93, 94], [147, 148, 149]];
   const varied = evolutionLines.filter(line => new Set(line.map(id => key(cards[id - 1].influencePattern))).size === line.length).length;
   assert.ok(varied >= 7, `las líneas evolutivas no repiten área: ${varied} de ${evolutionLines.length}`);
-  for (const count of [3, 7, 13]) { const hits = new Array(count).fill(0); for (let id = 1; id <= 151; id++) hits[variantIndex(id, count)]++; assert.ok(Math.min(...hits) > 0 && Math.max(...hits) / Math.min(...hits) < 2, `variantIndex reparte uniforme en ${count}: ${hits}`); }
+  for (const count of [3, 7, 13]) { const hits = new Array(count).fill(0); for (let id = 1; id <= 386; id++) hits[variantIndex(id, count)]++; assert.ok(Math.min(...hits) > 0 && Math.max(...hits) / Math.min(...hits) < 2, `variantIndex reparte uniforme en ${count}: ${hits}`); }
   assert.equal(variantIndex(0, 3) >= 0 && variantIndex(1e9, 3) < 3, true);
 });
 
@@ -96,15 +96,15 @@ function porygonRates(weight, games) {
 }
 
 test('Porygon sale más a menudo con su peso, sin estar garantizado, y el peso es proporcional', () => {
-  assert.equal(PORYGON_WEIGHT, 3);
-  assert.deepEqual({ ...DECK_WEIGHTS }, { '137': 3 });
+  assert.equal(PORYGON_WEIGHT, 8);
+  assert.deepEqual({ ...DECK_WEIGHTS }, { '137': 8 });
   assert.equal(cards[136].name, 'Porygon');
-  const base = porygonRates(1, 6000), boosted = porygonRates(PORYGON_WEIGHT, 6000), heavy = porygonRates(6, 6000);
-  assert.ok(base.deck > 0.07 && base.deck < 0.12, 'sin peso: 5 de 54 cartas de coste 2 (~9,3 %): ' + base.deck);
-  assert.ok(base.hand > 0.022 && base.hand < 0.042, 'sin peso, mano inicial ~3,1 %: ' + base.hand);
-  assert.ok(boosted.deck > 0.2 && boosted.deck < 0.3, 'con peso 3, en el mazo ~25 %: ' + boosted.deck);
-  assert.ok(boosted.hand > 0.065 && boosted.hand < 0.1, 'con peso 3, mano inicial ~8,3 %: ' + boosted.hand);
-  assert.ok(boosted.hand > base.hand * 2 && boosted.hand < base.hand * 4, 'entre 2 y 4 veces más: ' + (boosted.hand / base.hand).toFixed(2));
+  const base = porygonRates(1, 6000), boosted = porygonRates(PORYGON_WEIGHT, 6000), heavy = porygonRates(16, 6000);
+  assert.ok(base.deck > 0.025 && base.deck < 0.045, 'sin peso: 5 de 148 cartas de coste 2 (~3,4 %): ' + base.deck);
+  assert.ok(base.hand > 0.007 && base.hand < 0.018, 'sin peso, mano inicial ~1,2 %: ' + base.hand);
+  assert.ok(boosted.deck > 0.2 && boosted.deck < 0.28, 'con peso 8, en el mazo ~24 % (como antes con 151 cartas y peso 3): ' + boosted.deck);
+  assert.ok(boosted.hand > 0.065 && boosted.hand < 0.1, 'con peso 8, mano inicial ~8,2 %: ' + boosted.hand);
+  assert.ok(boosted.hand > base.hand * 5 && boosted.hand < base.hand * 9, 'entre 5 y 9 veces más: ' + (boosted.hand / base.hand).toFixed(2));
   assert.ok(boosted.hand < 0.2 && heavy.hand > boosted.hand, 'sigue siendo una probabilidad, nunca una garantía');
   assert.ok(boosted.deck < 0.5, 'la mayoría de los mazos no la llevan');
 });

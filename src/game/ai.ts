@@ -53,7 +53,7 @@ function touchedRows(position: Position, extra: readonly Position[]): Set<number
  * una habilidad solo cuentan para el bonus de cambio de fila.
  */
 export function evaluateMove(state: GameState, move: Move): MoveEvaluation | null {
-  const preview = previewPlay(state, move.cardId, move.row, move.col, move.copy);
+  const preview = previewPlay(state, move.cardId, move.row, move.col, move.copy, move.into);
   if (!preview.ok) return null;
   const player = state.current;
   let conquered = 0;

@@ -13,7 +13,7 @@ const { decodePublicState, decodePrivateHand, makeLastMove } = codec;
 const { pokemonToCard, buildPokemonDeck } = pokemon;
 const { createMatch, playCard, getLegalMoves, pass } = engine;
 
-const collection = JSON.parse(await readFile(new URL('./fixtures/pokedex-gen1.json', import.meta.url), 'utf8')).map(pokemonToCard);
+const collection = JSON.parse(await readFile(new URL('./fixtures/pokedex.json', import.meta.url), 'utf8')).map(pokemonToCard);
 const wire = value => JSON.parse(JSON.stringify(value));
 const deck = seed => buildPokemonDeck(collection, seededRng(seed));
 

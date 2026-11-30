@@ -107,10 +107,10 @@ export function useOnlineDuel({ code, playerId, seat }: Options): OnlineDuel {
   const ready = current !== null;
   const humanTurn = ready && !sending && game.status === 'playing' && game.current === 'P1';
   const hand = game.hands.P1;
-  const submitRef = useRef<(cardId: string, row: number, col: number, copy?: Position) => void>(() => undefined);
-  const submitPlay = useCallback((cardId: string, row: number, col: number, copy?: Position) => submitRef.current(cardId, row, col, copy), []);
+  const submitRef = useRef<(cardId: string, row: number, col: number, copy?: Position, into?: string) => void>(() => undefined);
+  const submitPlay = useCallback((cardId: string, row: number, col: number, copy?: Position, into?: string) => submitRef.current(cardId, row, col, copy, into), []);
   const picker = useCopyPicker(game, submitPlay);
-  const { pending: copyPending, cancel: cancelCopy } = picker;
+  const { pending: copyPending, evolution: evolutionPending, cancel: cancelCopy } = picker;
   useEffect(() => {
     const onKey = (event: KeyboardEvent): void => {
       if (event.key === 'Escape') {
@@ -122,7 +122,7 @@ export function useOnlineDuel({ code, playerId, seat }: Options): OnlineDuel {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [cancelCopy]);
-  const activeId = humanTurn ? (copyPending?.cardId ?? hoverCardId ?? selectedId) : null;
+  const activeId = humanTurn ? (copyPending?.cardId ?? evolutionPending?.cardId ?? hoverCardId ?? selectedId) : null;
   const activeCard = activeId === null ? null : (hand.find((item) => item.id === activeId) ?? null);
   const validCells = useMemo(() => (copyPending !== null ? picker.targets : activeCard === null ? NO_CELLS : getValidCells(game, activeCard.id)), [game, activeCard, copyPending, picker.targets]);
   const humanHasMoves = useMemo(() => humanTurn && hand.some((card) => getValidCells(game, card.id).size > 0), [game, hand, humanTurn]);
@@ -137,20 +137,21 @@ export function useOnlineDuel({ code, playerId, seat }: Options): OnlineDuel {
   }, [game, activeCard, hoverCell, validCells, copyPending]);
   const hint = useMemo(() => {
     if (copyPending !== null) return t('Elige la carta del tablero en la que se transforma {cardName}.', { cardName: copyPending.cardName });
+    if (evolutionPending !== null) return t('Elige la forma a la que evoluciona {cardName}.', { cardName: evolutionPending.cardName });
     if (activeCard === null || hoverCell === null) return null;
     const error = getPlacementError(game, activeCard.id, hoverCell.row, hoverCell.col);
     if (error === null) return null;
     if (error === 'NOT_ENOUGH_PAWNS') return t('«{name}» necesita {cost} peones y esa casilla tiene {pawns}.', { name: activeCard.name, cost: activeCard.cost, pawns: game.board[hoverCell.row][hoverCell.col].pawns });
     return ERROR_MESSAGES[error];
-  }, [game, activeCard, hoverCell, copyPending]);
+  }, [game, activeCard, hoverCell, copyPending, evolutionPending]);
 
   const submit = useCallback(
-    (action: { readonly type: 'play'; readonly cardId: string; readonly row: number; readonly col: number; readonly copy?: Position } | { readonly type: 'pass' }): void => {
+    (action: { readonly type: 'play'; readonly cardId: string; readonly row: number; readonly col: number; readonly copy?: Position; readonly into?: string } | { readonly type: 'pass' }): void => {
       const snapshot = lastGood.current;
       if (snapshot === null || sending || snapshot.game.status !== 'playing' || snapshot.game.current !== 'P1') return;
       const view = snapshot.game;
       const player = toEngine(seat);
-      const result = action.type === 'pass' ? pass(view) : playCard(view, action.cardId, action.row, action.col, action.copy);
+      const result = action.type === 'pass' ? pass(view) : playCard(view, action.cardId, action.row, action.col, action.copy, action.into);
       if (!result.ok) return;
       const card = action.type === 'play' ? view.hands.P1.find((item) => item.id === action.cardId) : undefined;
       const last = makeLastMove(player, action.type === 'play' && card !== undefined ? { cardName: card.name, row: action.row, col: canonicalCol(seat, action.col) } : null, result.powerChanges, result.evolution?.to.name);
@@ -172,7 +173,7 @@ export function useOnlineDuel({ code, playerId, seat }: Options): OnlineDuel {
     [code, playerId, seat, sending],
   );
 
-  submitRef.current = (cardId, row, col, copy) => submit({ type: 'play', cardId, row, col, ...(copy === undefined ? {} : { copy }) });
+  submitRef.current = (cardId, row, col, copy, into) => submit({ type: 'play', cardId, row, col, ...(copy === undefined ? {} : { copy }), ...(into === undefined ? {} : { into }) });
 
   const { pick: pickCopy, play: requestPlay } = picker;
 
@@ -232,6 +233,8 @@ export function useOnlineDuel({ code, playerId, seat }: Options): OnlineDuel {
     hoverCell,
     summary: { mine: score.totals.P1, rival: score.totals.AI, played: log.current.played, evolutions: log.current.evolutions },
     copyPending,
+    evolutionPending,
+    chooseEvolution: picker.chooseForm,
     playPlain: picker.playPlain,
     cancelCopy,
     selectCard,
