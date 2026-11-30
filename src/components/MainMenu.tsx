@@ -26,6 +26,11 @@ interface MainMenuProps {
   readonly onOpenDeckBuilder: (() => void) | undefined;
   /** Abre la tienda de trueque (solo con la Pokédex descargada). */
   readonly onOpenShop?: (() => void) | undefined;
+  /** Nombre de entrenador de la cuenta; null si todavía no lo ha elegido (y entonces se le invita a elegirlo). */
+  readonly trainerName?: string | null | undefined;
+  readonly onChooseName?: (() => void) | undefined;
+  /** Abre el ranking de entrenadores. */
+  readonly onOpenRanking?: (() => void) | undefined;
 }
 
 const BUTTON = 'menu-btn w-full px-4 py-3 text-left text-base font-bold focus:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:cursor-not-allowed disabled:opacity-50';
@@ -36,6 +41,7 @@ const ICONS = {
   online: <path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Zm0 0c2.5 2.4 3.8 5.4 3.8 9S14.5 18.6 12 21m0-18C9.5 5.4 8.2 8.4 8.2 12S9.5 18.6 12 21M3.5 9h17M3.5 15h17" />,
   deck: <path d="M8 4h9a2 2 0 0 1 2 2v11M5 7h9a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2Z" />,
   shop: <path d="M7 8h10l1 12H6L7 8Zm2 0a3 3 0 0 1 6 0M9 13h6" />,
+  ranking: <path d="M8 4h8v5a4 4 0 0 1-8 0V4ZM8 6H5v1a3 3 0 0 0 3 3m8-4h3v1a3 3 0 0 1-3 3M12 13v4m-3 3h6" />,
 } as const;
 
 function MenuIcon({ name }: { readonly name: keyof typeof ICONS }) {
@@ -55,7 +61,7 @@ const SYNC_TEXT: Readonly<Record<'saving' | 'synced' | 'error', { readonly text:
 };
 
 /** Pantalla inicial: elegir entre jugar contra la IA o en modo multijugador. */
-export function MainMenu({ hasCollection, onlineConfigured, deckIsCustom, collectionProgress, account, onOpenAccount, notice, onDismissNotice, onPlayAi, onPlayOnline, onOpenDeckBuilder, onOpenShop }: MainMenuProps) {
+export function MainMenu({ hasCollection, onlineConfigured, deckIsCustom, collectionProgress, account, onOpenAccount, notice, onDismissNotice, onPlayAi, onPlayOnline, onOpenDeckBuilder, onOpenShop, trainerName, onChooseName, onOpenRanking }: MainMenuProps) {
   const needsAccount = account !== undefined && account.email === null;
   const onlineNote = !hasCollection
     ? t('Necesita la Pokédex descargada (ahora juegas con el mazo básico).')
@@ -102,13 +108,19 @@ export function MainMenu({ hasCollection, onlineConfigured, deckIsCustom, collec
       {account !== undefined && onOpenAccount !== undefined && (
         <div data-account-bar className="flex w-full max-w-sm items-center gap-2 rounded-xl border border-slate-700 bg-slate-900/80 px-3 py-2">
           <span className="flex min-w-0 flex-1 flex-col leading-tight">
-            <span data-account-label className="truncate text-sm font-bold">{account.email === null ? t('Jugando como invitado') : account.email}</span>
+            <span data-account-label className="truncate text-sm font-bold">{account.email === null ? t('Jugando como invitado') : (trainerName ?? account.email)}</span>
             {sync !== null ? <span data-sync-status className={`text-[0.7rem] ${sync.tone}`}>{sync.text}</span> : account.email === null ? <span className="text-[0.7rem] text-slate-400">{t('Tu colección solo está en este navegador.')}</span> : null}
           </span>
           <button type="button" data-menu-account onClick={onOpenAccount} className="shrink-0 rounded-lg border border-slate-600 bg-slate-950 px-2.5 py-1.5 text-xs font-semibold hover:border-slate-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-white">
             {account.email === null ? t('Iniciar sesión') : t('Cuenta')}
           </button>
         </div>
+      )}
+      {account !== undefined && account.email !== null && trainerName === null && onChooseName !== undefined && (
+        <button type="button" data-choose-name onClick={onChooseName} className="flex w-full max-w-sm items-center gap-2 rounded-lg border border-amber-400/60 bg-amber-950/40 px-3 py-2 text-left text-xs text-amber-200 hover:border-amber-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-white">
+          <span className="min-w-0 flex-1">{t('Elige tu nombre de entrenador para aparecer en el ranking.')}</span>
+          <span className="shrink-0 rounded bg-amber-400 px-2 py-1 font-bold text-amber-950">{t('Elegir nombre')}</span>
+        </button>
       )}
       {notice !== null && notice !== undefined && (
         <p data-collection-notice role="status" className="flex w-full max-w-sm items-center gap-2 rounded-lg border border-sky-400/50 bg-sky-950/40 px-3 py-2 text-xs text-sky-200">
@@ -148,6 +160,15 @@ export function MainMenu({ hasCollection, onlineConfigured, deckIsCustom, collec
             <span className="min-w-0 flex-1">
               {t('Tienda de trueque')}
               <span className="block text-xs font-medium text-slate-400">{t('Cambia tus cartas repetidas por la que te falta (con una pequeña pérdida).')}</span>
+            </span>
+          </button>
+        )}
+        {onOpenRanking !== undefined && (
+          <button type="button" data-menu-ranking onClick={onOpenRanking} style={{ '--i': 4 } as React.CSSProperties} className={`${BUTTON} menu-btn-shop text-slate-100`}>
+            <MenuIcon name="ranking" />
+            <span className="min-w-0 flex-1">
+              {t('Ranking')}
+              <span className="block text-xs font-medium text-slate-400">{t('Los mejores entrenadores, ordenados por victorias.')}</span>
             </span>
           </button>
         )}

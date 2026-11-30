@@ -2,7 +2,7 @@ import { DROP_CONFIG } from './drops.ts';
 import { MAX_COPIES, canFieldDeck } from './deckbuilder.ts';
 import { EVOLUTIONS } from './evolution.ts';
 import { pokedexId } from './pokemonCards.ts';
-import { MAX_OWNED_COPIES } from './collection.ts';
+import { MAX_OWNED_COPIES, MAX_SPENT } from './collection.ts';
 import type { CollectionState } from './collection.ts';
 import type { Card } from './types.ts';
 import { t } from '../i18n/index.ts';
@@ -186,7 +186,7 @@ export function tradeCards(state: CollectionState, catalog: readonly Card[], req
   const items: BasketLine[] = Object.entries(basketOf(request))
     .filter(([, count]) => count > 0)
     .map(([id, count]) => ({ card: byId.get(id) as Card, count }));
-  return { ok: true, state: { ...state, owned: check.owned }, bought: items[0].card, items, price: check.price, offered: check.offered };
+  return { ok: true, state: { ...state, owned: check.owned, spent: Math.min(MAX_SPENT, (state.spent ?? 0) + check.price) }, bought: items[0].card, items, price: check.price, offered: check.offered };
 }
 
 /**

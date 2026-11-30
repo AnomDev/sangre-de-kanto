@@ -16,6 +16,7 @@ import { JoinRoomError } from './roomModel.ts';
 import { createRoom, joinRoom, leaveRoomData, readBetInfo, removeLobbyEntry, watchLobby, watchRoom } from './rooms.ts';
 import type { Seat } from './seats.ts';
 import { t } from '../i18n/index.ts';
+import { useBackHandler } from '../navigation/useBackHandler.ts';
 
 export interface OnlineSession {
   readonly code: string;
@@ -36,6 +37,8 @@ interface LobbyProps {
   readonly banner?: ReactNode;
   /** Guarda en la nube lo pendiente y devuelve true si la copia de la cuenta está al día. Las reglas solo dejan apostar cartas que ya están guardadas. */
   readonly ensureSynced?: () => Promise<boolean>;
+  /** Nombre de entrenador de la cuenta: si lo tiene, es el que se usa en las salas y no se puede cambiar aquí. */
+  readonly accountName?: string | null;
 }
 
 /** Mensaje comprensible para un error de Firebase o de las salas. `blocked`: el navegador bloqueó antes la conexión con Firebase. */
@@ -101,9 +104,9 @@ export function OpenRooms({ rooms, available, busy, listError, affords, cannotAf
 }
 
 /** Lobby del modo multijugador: salas abiertas, crear una sala (con nombre y apuesta) o unirse con un código. */
-export function Lobby({ collection, catalog = NO_CARDS, owned = NO_OWNED, myDeck, onOpenDeckBuilder, onBack, onEnter, banner, ensureSynced }: LobbyProps) {
+export function Lobby({ collection, catalog = NO_CARDS, owned = NO_OWNED, myDeck, onOpenDeckBuilder, onBack, onEnter, banner, ensureSynced, accountName = null }: LobbyProps) {
   const playerId = useMemo(() => getPlayerId(), []);
-  const [name, setName] = useState(() => getTrainerName());
+  const [name, setName] = useState(() => accountName ?? getTrainerName());
   const [roomName, setRoomName] = useState('');
   const [bet, setBet] = useState<Bet>(0);
   const [isPublic, setIsPublic] = useState(true);
@@ -290,6 +293,10 @@ export function Lobby({ collection, catalog = NO_CARDS, owned = NO_OWNED, myDeck
     cancelWaiting();
     onBack();
   };
+  useBackHandler(true, () => {
+    if (confirming !== null) setConfirming(null);
+    else back();
+  });
 
   return (
     <main data-lobby className="app-root app-bg flex w-full flex-col items-center gap-3 overflow-auto px-4 py-5 text-slate-100">
@@ -327,8 +334,9 @@ export function Lobby({ collection, catalog = NO_CARDS, owned = NO_OWNED, myDeck
       )}
 
       <section className="w-full max-w-md rounded-xl border border-slate-700 bg-slate-900/80 p-3">
-        <label htmlFor="trainer-name" className="text-xs font-semibold uppercase tracking-wider text-slate-400">{t('Nombre de entrenador (opcional)')}</label>
-        <input id="trainer-name" data-trainer-name className={`${INPUT} mt-1`} value={name} maxLength={20} placeholder="Ash" autoComplete="nickname" disabled={waiting !== null} onChange={(event) => setName(event.target.value)} />
+        <label htmlFor="trainer-name" className="text-xs font-semibold uppercase tracking-wider text-slate-400">{accountName === null ? t('Nombre de entrenador (opcional)') : t('Nombre de entrenador')}</label>
+        <input id="trainer-name" data-trainer-name className={`${INPUT} mt-1`} value={name} maxLength={20} placeholder="Ash" autoComplete="nickname" disabled={waiting !== null || accountName !== null} readOnly={accountName !== null} onChange={(event) => setName(event.target.value)} />
+        {accountName !== null && <p data-trainer-name-locked className="mt-1 text-xs text-slate-500">{t('Es el nombre de tu cuenta y no se puede cambiar.')}</p>}
         <p className="mt-1 text-xs text-slate-500">{myDeck === null ? t('Jugarás con un mazo aleatorio de tus cartas.') : t('Jugarás con tu mazo guardado.')}</p>
       </section>
 

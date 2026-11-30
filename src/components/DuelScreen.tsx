@@ -11,9 +11,11 @@ import { EndSummary } from './EndSummary.tsx';
 import { Hand } from './Hand.tsx';
 import { Header } from './Header.tsx';
 import { Legend } from './Legend.tsx';
+import { useLabels } from './labels.ts';
 import { StatusBar } from './StatusBar.tsx';
 import { TooltipLayer } from './TooltipLayer.tsx';
 import { t } from '../i18n/index.ts';
+import { useBackHandler } from '../navigation/useBackHandler.ts';
 
 export interface DuelScreenProps {
   /** Estado y acciones de la partida: el del modo contra la IA (`useDuel`) o el online (`useOnlineDuel`). */
@@ -62,6 +64,25 @@ export function DuelScreen({ duel, onRestart, onReset, notices, onOpenDeckBuilde
     setClosedAtTurn(null);
     onRestart();
   }, [onRestart]);
+
+  const labels = useLabels();
+  /** El botón «atrás» del móvil: cierra la leyenda y, si no, hace lo mismo que el botón de salir (con la misma confirmación si hay una partida en curso). */
+  useBackHandler(true, () => {
+    if (legendOpen) {
+      setLegendOpen(false);
+      return;
+    }
+    if (game.status === 'finished') {
+      if (onExit !== undefined) onExit();
+      else restart();
+      return;
+    }
+    if (onExit !== undefined) {
+      if (game.turn === 0 || window.confirm(t('¿Volver al menú? Se perderá la partida actual.'))) onExit();
+      return;
+    }
+    if (game.turn === 0 || window.confirm(labels.resetConfirm)) (onReset ?? restart)();
+  });
 
   return (
     <main className="app-root app-bg flex w-full flex-col items-center gap-1.5 overflow-hidden px-2 py-1.5 text-slate-100 sm:gap-2 sm:px-4">

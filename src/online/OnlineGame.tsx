@@ -68,6 +68,8 @@ interface OnlineGameProps {
   readonly onOpenDeckBuilder: () => void;
   /** Volver al menú principal. */
   readonly onExit: () => void;
+  /** Nombre de entrenador de la cuenta (null si aún no lo ha elegido). */
+  readonly accountName?: string | null;
 }
 
 const cardNames = (picks: Picks, catalog: readonly Card[]): string =>
@@ -76,7 +78,7 @@ const cardNames = (picks: Picks, catalog: readonly Card[]): string =>
     .join(', ');
 
 /** Modo multijugador: el lobby (salas abiertas, crear o unirse) y, una vez emparejados, la partida. Tras recargar la página reanuda la sala en curso. */
-export function OnlineGame({ collection, catalog, owned, debts, bets, myDeck, ensureSynced, claim, policyBlocked, onOpenDeckBuilder, onExit }: OnlineGameProps) {
+export function OnlineGame({ collection, catalog, owned, debts, bets, myDeck, ensureSynced, claim, policyBlocked, onOpenDeckBuilder, onExit, accountName = null }: OnlineGameProps) {
   const [session, setSession] = useState<OnlineSession | null>(null);
   const [resuming, setResuming] = useState(() => readStoredSession() !== null);
   const [banner, setBanner] = useState<ReactNode>(null);
@@ -180,7 +182,7 @@ export function OnlineGame({ collection, catalog, owned, debts, bets, myDeck, en
     );
   }
   if (session === null) {
-    return <Lobby collection={collection} catalog={catalog} owned={owned} myDeck={myDeck} onOpenDeckBuilder={onOpenDeckBuilder} onBack={onExit} onEnter={enter} banner={banner} ensureSynced={ensureSynced} />;
+    return <Lobby collection={collection} catalog={catalog} owned={owned} myDeck={myDeck} onOpenDeckBuilder={onOpenDeckBuilder} onBack={onExit} onEnter={enter} banner={banner} ensureSynced={ensureSynced} accountName={accountName} />;
   }
   return <OnlineMatch session={session} catalog={catalog} bets={bets} claim={claim} policyBlocked={policyBlocked} onLeave={leave} />;
 }

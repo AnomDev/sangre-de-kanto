@@ -16,6 +16,9 @@ import { EMOTES, emoteById } from '../../src/online/emotes.ts';
 import { BetPanel } from '../../src/components/BetPanel.tsx';
 import { Account } from '../../src/components/Account.tsx';
 import { Settings } from '../../src/components/Settings.tsx';
+import { NameDialog } from '../../src/components/NameDialog.tsx';
+import { Ranking } from '../../src/components/Ranking.tsx';
+import { ExitHint } from '../../src/components/ExitHint.tsx';
 export { setLanguage, getLanguage } from '../../src/i18n/index.ts';
 import { createGame, createMatch, getWinner, pass, playCard, scoreBoard } from '../../src/game/gameEngine.ts';
 import type { Card, GameState } from '../../src/game/types.ts';
@@ -152,3 +155,7 @@ export const statsView = (stats: unknown, owned: unknown, catalog: unknown): str
   renderToStaticMarkup(<StatsPanel stats={stats as never} owned={owned as never} catalog={catalog as never} />);
 
 export const settingsView = (): string => renderToStaticMarkup(<Settings onClose={noop} />);
+export const nameDialogView = (): string => renderToStaticMarkup(<NameDialog onChoose={async () => ({ ok: true as const })} onClose={noop} />);
+export const rankingView = (rows: unknown, uid: string | null, myName: string | null): string =>
+  renderToStaticMarkup(<Ranking uid={uid} myName={myName} total={151} onClose={noop} onChooseName={noop} initialRows={rows as never} />);
+export const exitHintView = (): string => renderToStaticMarkup(<ExitHint />);

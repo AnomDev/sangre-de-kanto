@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { browserStorage, claimReward, distinctOwned, loadCollection, ownedCards, saveCollection } from '../game/collection.ts';
+import { browserStorage, claimReward, distinctOwned, loadCollection, ownedCards, saveCollection, trackProgress } from '../game/collection.ts';
 import type { ClaimRequest, CollectionState, Reward } from '../game/collection.ts';
 import { scopedStorage } from '../game/cloudCollection.ts';
 import { CloudSync } from '../game/cloudSync.ts';
@@ -66,7 +66,9 @@ export function useCollection(catalog: readonly Card[] | null, uid: string | nul
   const cloud = useRef<CloudSync | null>(null);
 
   const adopt = useCallback(
-    (next: CollectionState): void => {
+    (incoming: CollectionState): void => {
+      // las cartas que llegas a tener se anotan siempre, vengan de un premio, un cambio, una apuesta o la nube
+      const next = trackProgress(latest.current, incoming);
       latest.current = next;
       saveCollection(next, storage);
       setState(next);

@@ -34,6 +34,7 @@
 | 🎁 **Colección** | Cada victoria te da una carta. Completa la Pokédex, cámbiala en la tienda y arma tu mazo. |
 | 📊 **Estadísticas** | Partidas, rachas, victoria más abultada, Pokémon más utilizado y mucho más. |
 | 🌍 **Español e inglés** | Cambia de idioma en **Ajustes**, al instante y sin perder la partida. |
+| 🏆 **Ranking** | Elige tu nombre de entrenador (una sola vez, para siempre) y compite por las victorias. |
 | 📱 **Hecho para el móvil** | Táctil, rápido y con zonas seguras: arrastra las cartas con el dedo. |
 | 📦 **App Android (APK)** | Se empaqueta con Capacitor para instalarla en el móvil como una app más. |
 
@@ -128,7 +129,9 @@ Cambia tus cartas repetidas por las que te faltan. Los precios están en **euros
 
 - 🚪 **Salas con código** de 5 letras o **lobby público** de salas abiertas.
 - 🎲 **Apuestas:** pacta cuántas cartas se juegan y, si ganas, **eliges las que se lleva el perdedor**. Se juega sin poder quedarte sin mazo.
-- 👤 **Cuentas con correo y contraseña:** tu colección y tus estadísticas se guardan en la nube y las tienes en cualquier dispositivo.
+- 👤 **Cuentas con correo y contraseña:** tu colección, tu mazo y tus estadísticas se guardan en la nube y las tienes en cualquier dispositivo.
+- 🏷️ **Nombre de entrenador:** lo eliges **una sola vez** y queda ligado a tu cuenta para siempre (no se puede cambiar ni repetir el de otro). Lo garantizan las reglas de Firebase, no solo la pantalla.
+- 🏆 **Ranking:** los 100 con más victorias, con su posición, victorias, empates y derrotas, la **Pokédex** (cartas que han tenido alguna vez) y los **euros gastados en trueques**.
 - 🔌 **Funciona en redes difíciles:** si tu red cuelga los WebSockets, usa automáticamente el modo alternativo de *long polling*.
 - 🛡️ **Sin servidor propio:** todo se apoya en Firebase y en las reglas de su base de datos ([`database.rules.json`](database.rules.json)).
 
@@ -159,6 +162,7 @@ Con la sesión iniciada, en **Cuenta** (debajo de *Cerrar sesión*) tienes un pa
 - ⚡ Arranque en **medio segundo** incluso con CPU lenta: la Pokédex va embebida (sin descargar nada) y Firebase se carga solo cuando hace falta.
 - 🎞️ Animaciones ligeras, que se desactivan con «reducir movimiento».
 - 🕶️ Respeta las zonas seguras y funciona en horizontal.
+- ↩️ En la app Android, el botón **atrás** del móvil retrocede de pantalla en lugar de cerrar la aplicación (en el menú principal hay que pulsarlo dos veces para salir).
 
 <br>
 

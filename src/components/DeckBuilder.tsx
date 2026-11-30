@@ -10,6 +10,7 @@ import { CardImage, isLegendary, tierOf, typeColor, typeStyle } from './cardArt.
 import { PatternGrid } from './PatternGrid.tsx';
 import { TooltipLayer } from './TooltipLayer.tsx';
 import { t } from '../i18n/index.ts';
+import { useBackHandler } from '../navigation/useBackHandler.ts';
 
 interface DeckBuilderProps {
   /** La Pokédex completa: las cartas que no tienes se ven bloqueadas para que sepas qué te falta. */
@@ -113,6 +114,7 @@ function CollectionTile({ card, copies, have, blockedMessage, onAdd, onRemove }:
  * `MAX_COPIES` copias iguales. El mazo se guarda en el navegador y la IA sigue jugando con uno aleatorio.
  */
 export function DeckBuilder({ collection, owned, showAllAtStart = false, initial, onPlay, onRandom, onClose }: DeckBuilderProps) {
+  useBackHandler(true, onClose);
   const [selection, setSelection] = useState<DeckSelection>(initial);
   const [filter, setFilter] = useState<CostFilter>('all');
   const [onlyMine, setOnlyMine] = useState(!showAllAtStart);

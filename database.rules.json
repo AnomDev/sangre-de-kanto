@@ -15,6 +15,29 @@
         "$other": { ".validate": false }
       }
     },
+    "names": {
+      "$key": {
+        ".read": "auth != null",
+        ".write": "auth != null && !data.exists() && newData.val() === auth.uid && !root.child('profiles').child(auth.uid).exists()",
+        ".validate": "$key.matches(/^[a-z0-9_-]{3,16}$/) && newData.isString()"
+      }
+    },
+    "profiles": {
+      ".read": "auth != null",
+      ".indexOn": ["wins"],
+      "$uid": {
+        ".write": "auth != null && auth.uid === $uid && newData.exists()",
+        ".validate": "newData.hasChildren(['name', 'wins', 'draws', 'losses', 'dex', 'spent', 'at'])",
+        "name": { ".validate": "newData.isString() && newData.val().matches(/^[A-Za-z0-9_-]{3,16}$/) && root.child('names').child(newData.val().toLowerCase()).val() === $uid && (!data.exists() || data.val() === newData.val())" },
+        "wins": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100000000" },
+        "draws": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100000000" },
+        "losses": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100000000" },
+        "dex": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100000000" },
+        "spent": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100000000" },
+        "at": { ".validate": "newData.isNumber()" },
+        "$other": { ".validate": false }
+      }
+    },
     "lobby": {
       ".read": "auth != null",
       "$code": {

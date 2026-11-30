@@ -215,6 +215,15 @@ Los gritos se reproducen con un `<audio>` y los efectos con Web Audio: no hay fi
 - **Dónde se dispara:** `useDuelAudio` (la pantalla `DuelScreen` la comparten la IA y el online) mira el contador de turnos y el último movimiento: el grito sale de la carta que hay en la casilla jugada, así que tras una evolución grita la forma nueva. `useAppAudio` desbloquea el audio y pone el «clic» y la tecla M.
 - **Pruebas:** `cartas-sonido.test.js` (notas, direcciones de los gritos, conexión con la pantalla y la CSP del servidor).
 
+## Botón «atrás» en Android
+
+En la app Android, el botón nativo de atrás **retrocede una pantalla en lugar de cerrar la aplicación**. Funciona con una pila de manejadores (`navigation/backController.ts`, sin React, probada con un reloj simulado): cada pantalla o diálogo abierto registra el suyo con `useBackHandler(activo, función)` y «atrás» atiende siempre al último que se abrió.
+
+- **Qué hace en cada sitio:** constructor de mazos, tienda, cuenta, ranking, ajustes, diálogo del nombre y resumen final → se cierran / vuelven al menú. Lobby → cierra la confirmación de una apuesta y, si no, sale al menú. Partida contra la IA → cierra la leyenda y, si no, hace lo mismo que el botón de menú (con la misma pregunta si hay una partida en curso). Partida online → lo mismo que *Abandonar* (con su confirmación; si ya terminó, vuelve al lobby).
+- **En el menú principal** (nada que cerrar) hace falta pulsarlo **dos veces seguidas**: la primera muestra «Pulsa atrás otra vez para salir» (`ExitHint`) y la segunda (en menos de 2 s) cierra la app.
+- **Solo en la app nativa:** `navigation/index.ts` engancha el evento `backButton` del plugin oficial `@capacitor/app` (se descarga bajo demanda y solo si `Capacitor.isNativePlatform()`); en un navegador no hace nada. Al escuchar el botón, Capacitor deja de cerrar la app por su cuenta y decide el controlador.
+- Pruebas: `cartas-atras.test.js`. No hay pruebas con un móvil real: el recorrido de pantallas hay que comprobarlo a mano en el dispositivo.
+
 ## Idiomas (español e inglés)
 
 En el menú, el botón **Ajustes** abre un panel con el selector de **Idioma** (Español / English). Se recuerda en `localStorage` (`sangre_de_kanto_idioma`); la primera vez se usa el idioma del navegador (inglés si es inglés, español en cualquier otro caso). La interfaz se repinta al instante, sin recargar ni perder la sesión.
@@ -389,8 +398,13 @@ Para probar con una sola persona hacen falta **dos cuentas en dos navegadores (o
 ```text
 users/{uid}                  la colección de una cuenta (solo su dueño la lee y la escribe)
   owned/{n.º de Pokédex}      copias de cada carta (estructurado: las reglas lo usan para comprobar las apuestas)
-  meta                        garantía, premios online del día, partidas premiadas y deudas, como texto JSON (máx. 6000)
+  meta                        garantía, premios online del día, partidas premiadas, deudas, estadísticas, mazo propio, cartas que has tenido (`seen`) y euros gastados (`spent`), como texto JSON (máx. 6000)
   at                          hora del servidor de la última escritura
+
+names/{nombre en minúsculas}  uid de la cuenta que reservó ese nombre de entrenador (solo se escribe una vez y nadie lo suelta ni lo cambia)
+
+profiles/{uid}               perfil público para el ranking (lo lee cualquiera con sesión; solo lo escribe su dueño)
+  name, wins, draws, losses, dex, spent, at   nombre (inmutable), victorias, empates, derrotas, cartas distintas que ha tenido, euros gastados y hora del servidor
 
 lobby/{código}               la sala anunciada en la lista de salas abiertas (solo si es pública)
   name, hostId, hostName, bet, at   lo que se ve en la lista; `at` es la hora del servidor
@@ -435,6 +449,18 @@ El modo multijugador y las apuestas exigen **iniciar sesión** (Firebase Authent
 
 - «El inicio de sesión con correo no está activado en el proyecto de Firebase»: Authentication > Método de acceso > Correo electrónico/contraseña > Activar.
 - «Firebase no deja leer ni guardar tu cuenta: faltan por publicar las reglas nuevas»: la cuenta ya existe pero la base de datos rechaza `users/{uid}` (`PERMISSION_DENIED`); publica el contenido de `database.rules.json` en Realtime Database > Reglas. Sin las reglas nuevas la colección no se sincroniza y se juega con la copia del navegador.
+
+### Nombre de entrenador y ranking
+
+- **El nombre se elige una sola vez y es definitivo.** Con la sesión iniciada, el menú invita a elegirlo (`NameDialog`) y el diálogo avisa claramente de que queda asociado a la cuenta y no se podrá cambiar nunca más; hay que marcar *«Entiendo que no podré cambiarlo nunca más»* para poder pulsar *Guardar para siempre*. De 3 a 16 caracteres: letras sin tildes, números, guion y guion bajo (sin espacios). Lo comprueba `online/profile.ts` (`checkName`) y, lo que importa, las reglas de Firebase.
+- **Cómo se garantiza que no cambia** (reglas, `database.rules.json`): el nombre se reserva en `names/{minúsculas}` (solo si está libre, a nombre de tu propio uid y mientras no tengas perfil) y ese nodo no se puede borrar ni reescribir; el perfil `profiles/{uid}` exige que su `name` esté reservado por ti y, si ya existe, que sea **exactamente el mismo** (ni siquiera cambiando mayúsculas); el perfil no se puede borrar. Así no se puede cambiar de nombre borrando y volviendo a empezar, ni repetir el de otro («Ash» y «ash» son el mismo). Pasos de la app (`useProfile.chooseName`): reservar el nombre (`claimName`, que distingue «ya es tuyo» de «ya es de otro» para poder reintentar tras un corte) y publicar el perfil. Es una limitación conocida que alguien podría reservar varios nombres sin llegar a publicar perfil; solo lo puede hacer saltándose la aplicación.
+- **El nombre sale en las salas online:** con nombre de cuenta, el lobby lo usa y no deja editarlo (`accountName`).
+- **El ranking** (menú > Ranking, `components/Ranking.tsx`) lista a los 100 con más victorias (`orderByChild('wins')` + `limitToLast`, con `.indexOn` en las reglas) y `rankProfiles` los ordena: más victorias, y a igualdad menos derrotas, más empates, más Pokédex y nombre. Columnas: **posición** (medallas del 1 al 3), **nombre**, **victorias, empates y derrotas** (las de `stats`: contra la IA y online), **Pokédex** (cartas distintas que ha tenido *alguna vez*, sobre 151) y **euros gastados en trueques**. Tu fila va resaltada; sin nombre no apareces y se te invita a elegirlo. Un invitado que abre el ranking pasa por iniciar sesión y vuelve.
+- **Qué se anota para esto** (nuevo en la colección, dentro de `meta`): `seen` (números de Pokédex de toda carta que has llegado a tener; se actualiza en cada cambio de la colección con `trackProgress`, así una carta cambiada, apostada o perdida sigue contando) y `spent` (los euros que han costado todas tus compras de la tienda; un cambio rechazado no suma). En cuentas antiguas `seen` empieza vacío y se toma lo que tienes ahora; lo ya vendido antes de esta versión no se puede recuperar. `seen` no cuenta para decidir si «la colección ha cambiado en otro dispositivo» (`fingerprint`).
+- **Publicación:** con nombre, `useProfile` publica el perfil cuando cambian las cifras (con 1,5 s de margen para juntar cambios, reintento a los 30 s si falla) y solo cuando ya se ha leído la colección de la cuenta, para no pisar el ranking con datos viejos.
+- **Las cifras las publica cada jugador desde su dispositivo.** Las reglas comprueban que son números razonables, pero no pueden saber si son ciertas: es un ranking entre amigos, no a prueba de trampas.
+- **Hay que publicar las reglas nuevas** (`database.rules.json`) en Realtime Database > Reglas, o el nombre y el ranking mostrarán «Firebase no deja usar el perfil: faltan por publicar las reglas nuevas».
+- Pruebas: `cartas-perfil.test.js` (nombre, perfil, orden del ranking, Pokédex histórica, euros gastados, límite de tamaño, las reglas con el simulador de reglas —nombre único e inmutable, perfil ajeno, cifras— y las pantallas en español e inglés).
 
 ### Salas abiertas (lobby público)
 

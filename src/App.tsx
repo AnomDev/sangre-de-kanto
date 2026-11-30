@@ -18,6 +18,8 @@ import { useCollection } from './hooks/useCollection.ts';
 import { useDropReward } from './hooks/useDropReward.ts';
 import { useDuel } from './hooks/useDuel.ts';
 import { usePolicyBlock } from './hooks/usePolicyBlock.ts';
+import { useProfile } from './hooks/useProfile.ts';
+import { NameDialog } from './components/NameDialog.tsx';
 import { isOnlineAvailable } from './online/availability.ts';
 import { playSfx } from './audio/sfx.ts';
 import { useAppAudio } from './audio/useAppAudio.ts';
@@ -28,6 +30,7 @@ import { useLanguage } from './i18n/useLanguage.ts';
 const Account = lazy(() => import('./components/Account.tsx').then((module) => ({ default: module.Account })));
 const DeckBuilder = lazy(() => import('./components/DeckBuilder.tsx').then((module) => ({ default: module.DeckBuilder })));
 const Shop = lazy(() => import('./components/Shop.tsx').then((module) => ({ default: module.Shop })));
+const Ranking = lazy(() => import('./components/Ranking.tsx').then((module) => ({ default: module.Ranking })));
 const OnlineGame = lazy(() => import('./online/OnlineGame.tsx').then((module) => ({ default: module.OnlineGame })));
 
 function ScreenLoading() {
@@ -162,7 +165,7 @@ export default function App() {
   );
 }
 
-type Screen = 'menu' | 'ai' | 'online' | 'shop';
+type Screen = 'menu' | 'ai' | 'online' | 'shop' | 'ranking';
 
 /** Lo que la pantalla de cuenta necesita saber del jugador para enseñar sus estadísticas (se fija al abrirla: la partida no corre mientras tanto). */
 interface AccountProfile {
@@ -187,6 +190,7 @@ interface GameProps {
 function Game({ collection, policyBlocked, uid, email, accountsAvailable, startScreen, onOpenAccount }: GameProps) {
   setEvolutionCatalog(collection);
   const coll = useCollection(collection, uid);
+  const profile = useProfile(uid, coll.state, coll.status === 'ready');
   const savedDeck: DeckSelection | null = coll.state.deck ?? null;
   const myDeck = useMemo(() => (savedDeck !== null && collection !== null && isDeckComplete(savedDeck, collection, coll.state.owned) ? savedDeck : null), [savedDeck, collection, coll.state.owned]);
   const { status: collStatus, setDeck: storeDeck } = coll;
@@ -203,9 +207,16 @@ function Game({ collection, policyBlocked, uid, email, accountsAvailable, startS
   const [screen, setScreen] = useState<Screen>(startScreen === 'online' && uid === null ? 'menu' : startScreen);
   const openDeckBuilder = collection === null ? undefined : () => setBuilding(true);
   const toMenu = useCallback(() => setScreen('menu'), []);
+  const [naming, setNaming] = useState(false);
+  const canChooseName = uid !== null && profile.status === 'ready' && profile.name === null;
+  const nameDialog = naming ? <NameDialog onChoose={profile.chooseName} onClose={() => setNaming(false)} /> : null;
   const playOnline = (): void => {
     if (accountsAvailable && uid === null) onOpenAccount('online', t('Para jugar online necesitas una cuenta: así tu colección y tus apuestas quedan ligadas a ti.'));
     else setScreen('online');
+  };
+  const openRanking = (): void => {
+    if (accountsAvailable && uid === null) onOpenAccount('ranking', t('Para ver el ranking y aparecer en él necesitas una cuenta.'));
+    else setScreen('ranking');
   };
 
   if (coll.status === 'loading') {
@@ -246,29 +257,45 @@ function Game({ collection, policyBlocked, uid, email, accountsAvailable, startS
       </Suspense>
     );
   }
+  if (screen === 'ranking' && collection !== null) {
+    return (
+      <>
+        <Suspense fallback={<ScreenLoading />}>
+          <Ranking uid={uid} myName={profile.name} total={collection.length} onClose={toMenu} onChooseName={canChooseName ? () => setNaming(true) : undefined} />
+        </Suspense>
+        {nameDialog}
+      </>
+    );
+  }
   if (screen === 'ai') {
     return <Duel key={round} collection={collection} playerCards={coll.cards} distinct={coll.distinct} claim={coll.claim} policyBlocked={policyBlocked} myDeck={myDeck} onOpenDeckBuilder={openDeckBuilder} onExit={toMenu} />;
   }
   if (screen === 'online' && collection !== null) {
     return (
       <Suspense fallback={<ScreenLoading />}>
-        <OnlineGame key={round} collection={coll.cards} catalog={collection} owned={coll.state.owned} debts={coll.state.owes ?? []} bets={coll} myDeck={myDeck} ensureSynced={coll.flush} claim={coll.claim} policyBlocked={policyBlocked} onOpenDeckBuilder={() => setBuilding(true)} onExit={toMenu} />
+        <OnlineGame key={round} collection={coll.cards} catalog={collection} owned={coll.state.owned} debts={coll.state.owes ?? []} bets={coll} myDeck={myDeck} ensureSynced={coll.flush} claim={coll.claim} policyBlocked={policyBlocked} onOpenDeckBuilder={() => setBuilding(true)} accountName={profile.name} onExit={toMenu} />
       </Suspense>
     );
   }
   return (
-    <MainMenu
-      hasCollection={collection !== null}
-      onlineConfigured={isOnlineAvailable()}
-      deckIsCustom={myDeck !== null}
-      collectionProgress={collection === null ? undefined : { owned: coll.distinct, total: collection.length }}
-      {...(accountsAvailable && collection !== null ? { account: { email: uid === null ? null : email ?? '', sync: coll.sync }, onOpenAccount: () => onOpenAccount('menu', null, { stats: coll.state.stats, owned: coll.state.owned, catalog: collection }) } : {})}
-      notice={coll.notice}
-      onDismissNotice={coll.dismissNotice}
-      onPlayAi={() => setScreen('ai')}
-      onPlayOnline={playOnline}
-      onOpenDeckBuilder={openDeckBuilder}
-      onOpenShop={collection === null ? undefined : () => setScreen('shop')}
-    />
+    <>
+      <MainMenu
+        hasCollection={collection !== null}
+        onlineConfigured={isOnlineAvailable()}
+        deckIsCustom={myDeck !== null}
+        collectionProgress={collection === null ? undefined : { owned: coll.distinct, total: collection.length }}
+        {...(accountsAvailable && collection !== null ? { account: { email: uid === null ? null : email ?? '', sync: coll.sync }, onOpenAccount: () => onOpenAccount('menu', null, { stats: coll.state.stats, owned: coll.state.owned, catalog: collection }) } : {})}
+        notice={coll.notice}
+        onDismissNotice={coll.dismissNotice}
+        onPlayAi={() => setScreen('ai')}
+        onPlayOnline={playOnline}
+        onOpenDeckBuilder={openDeckBuilder}
+        onOpenShop={collection === null ? undefined : () => setScreen('shop')}
+        trainerName={uid === null || profile.status !== 'ready' ? undefined : profile.name}
+        onChooseName={canChooseName ? () => setNaming(true) : undefined}
+        onOpenRanking={accountsAvailable && collection !== null ? openRanking : undefined}
+      />
+      {nameDialog}
+    </>
   );
 }

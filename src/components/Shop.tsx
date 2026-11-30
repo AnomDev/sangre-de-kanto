@@ -10,6 +10,7 @@ import { CardTip } from './CardTip.tsx';
 import { CardImage, isLegendary, tierOf, typeColor, typeStyle } from './cardArt.tsx';
 import { TooltipLayer } from './TooltipLayer.tsx';
 import { t } from '../i18n/index.ts';
+import { useBackHandler } from '../navigation/useBackHandler.ts';
 
 interface ShopProps {
   /** La Pokédex completa: se puede comprar cualquier carta de aquí. */
@@ -56,6 +57,7 @@ const TAGS: Readonly<Record<number, { readonly text: string; readonly tone: stri
  * No hay dinero ni se puede ganar valor dando vueltas. No deja quedarte sin cartas suficientes para armar un mazo.
  */
 export function Shop({ collection, owned, deck, onTrade, onClose, initialBasket, initialTarget = null, initialPay = {} }: ShopProps) {
+  useBackHandler(true, onClose);
   const [basket, setBasket] = useState<Basket>(() => initialBasket ?? (initialTarget === null ? {} : { [initialTarget]: 1 }));
   const [pay, setPay] = useState<Readonly<Record<string, number>>>(initialPay);
   const [filter, setFilter] = useState<CostFilter>('all');

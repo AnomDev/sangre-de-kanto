@@ -6,6 +6,7 @@ import { CardImage, isLegendary, tierOf, typeColor } from './cardArt.tsx';
 import { useLabels } from './labels.ts';
 import type { Labels } from './labels.ts';
 import { t } from '../i18n/index.ts';
+import { useBackHandler } from '../navigation/useBackHandler.ts';
 
 interface EndSummaryProps {
   readonly score: Score;
@@ -95,6 +96,7 @@ function RewardPanel({ reward }: { readonly reward: Reward }) {
 
 /** Resumen de fin de partida: desglose por fila, ganador de cada una, total final y el premio de la partida. */
 export function EndSummary({ score, winner, onRestart, onClose, restartLabel = t('Jugar otra partida'), reward = null }: EndSummaryProps) {
+  useBackHandler(true, onClose);
   const labels = useLabels();
   const restartRef = useRef<HTMLButtonElement>(null);
 

@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { LANGUAGES, setLanguage, t } from '../i18n/index.ts';
 import { useLanguage } from '../i18n/useLanguage.ts';
+import { useBackHandler } from '../navigation/useBackHandler.ts';
 
 interface SettingsProps {
   readonly onClose: () => void;
@@ -9,6 +10,7 @@ interface SettingsProps {
 /** Ajustes del juego: de momento, el idioma de la interfaz (español o inglés). Se recuerda en este dispositivo. */
 export function Settings({ onClose }: SettingsProps) {
   const language = useLanguage();
+  useBackHandler(true, onClose);
   useEffect(() => {
     const onKey = (event: KeyboardEvent): void => {
       if (event.key === 'Escape') onClose();

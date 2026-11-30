@@ -35,10 +35,42 @@ export interface CollectionState {
   readonly stats?: PlayerStats;
   /** Mazo propio del jugador (números de Pokédex, con repeticiones). Ausente = juega con un mazo aleatorio. Viaja con la cuenta. */
   readonly deck?: readonly string[];
+  /** Números de Pokédex de todas las cartas que has tenido alguna vez (aunque las hayas cambiado o perdido). Ausente en cuentas antiguas: se toma lo que tienes. */
+  readonly seen?: readonly string[];
+  /** Euros gastados en la tienda de trueque (lo que costó todo lo que has comprado). Ausente hasta el primer cambio. */
+  readonly spent?: number;
 }
 
 /** Lo que se guarda del mazo propio (nada si no hay), igual en el navegador y en la nube. */
 export const deckField = (state: CollectionState): { readonly deck?: readonly string[] } => (state.deck === undefined ? {} : { deck: state.deck });
+
+/** Tope de lo que se anota como gastado (no es una regla de juego: evita números imposibles en datos manipulados). */
+export const MAX_SPENT = 100_000_000;
+
+/** Lo que se guarda de las cartas que has tenido y de lo gastado en trueques (nada si no hay), igual en el navegador y en la nube. */
+export const progressFields = (state: CollectionState): { readonly seen?: readonly string[]; readonly spent?: number } => ({
+  ...(state.seen === undefined ? {} : { seen: state.seen }),
+  ...(state.spent === undefined || state.spent <= 0 ? {} : { spent: state.spent }),
+});
+
+const byPokedexNumber = (a: string, b: string): number => Number(a) - Number(b);
+
+/** Cuántas cartas distintas has tenido alguna vez: las anotadas más las que tienes ahora. */
+export function seenCount(state: CollectionState): number {
+  const all = new Set<string>(state.seen ?? []);
+  for (const id of Object.keys(state.owned)) all.add(id);
+  return all.size;
+}
+
+/**
+ * Pasa de una colección a la siguiente anotando las cartas que has llegado a tener: lo anotado antes, lo que tenías y lo que tienes ahora.
+ * Así una carta cambiada, apostada o perdida sigue contando en la Pokédex. Devuelve la misma colección si no hay nada nuevo que anotar.
+ */
+export function trackProgress(previous: CollectionState, next: CollectionState): CollectionState {
+  const all = new Set<string>([...(previous.seen ?? []), ...Object.keys(previous.owned), ...(next.seen ?? []), ...Object.keys(next.owned)]);
+  if (next.seen !== undefined && next.seen.length === all.size) return next;
+  return { ...next, seen: [...all].sort(byPokedexNumber) };
+}
 
 export type GameMode = 'ai' | 'online';
 
@@ -104,7 +136,9 @@ export function parseCollection(raw: string | null, catalog: readonly Card[]): C
       : [];
     const stats = sanitizeStats(parsed.stats, known);
     const deck = Array.isArray(parsed.deck) && parsed.deck.length === DECK_SIZE && parsed.deck.every((id) => typeof id === 'string' && known.has(id)) ? (parsed.deck as string[]) : undefined;
-    return { owned, pity: { uncommon, rare }, online: { day, drops }, claimed, ...(owes.length === 0 ? {} : { owes }), ...(stats === undefined ? {} : { stats }), ...(deck === undefined ? {} : { deck }) };
+    const seen = Array.isArray(parsed.seen) ? [...new Set(parsed.seen.filter((id): id is string => typeof id === 'string' && known.has(id)))].sort(byPokedexNumber) : [];
+    const spent = typeof parsed.spent === 'number' && Number.isInteger(parsed.spent) && parsed.spent > 0 ? Math.min(parsed.spent, MAX_SPENT) : 0;
+    return { owned, pity: { uncommon, rare }, online: { day, drops }, claimed, ...(owes.length === 0 ? {} : { owes }), ...(stats === undefined ? {} : { stats }), ...(deck === undefined ? {} : { deck }), ...(seen.length === 0 ? {} : { seen }), ...(spent === 0 ? {} : { spent }) };
   } catch {
     return null;
   }
@@ -133,7 +167,7 @@ export function loadCollection(catalog: readonly Card[], storage: CollectionStor
 export function saveCollection(state: CollectionState, storage: CollectionStorage | null = browserStorage()): boolean {
   if (storage === null) return false;
   try {
-    storage.setItem(COLLECTION_STORAGE_KEY, JSON.stringify({ v: STORAGE_VERSION, owned: state.owned, pity: state.pity, online: state.online, claimed: state.claimed, ...(state.owes === undefined || state.owes.length === 0 ? {} : { owes: state.owes }), ...(state.stats === undefined ? {} : { stats: state.stats }), ...deckField(state) }));
+    storage.setItem(COLLECTION_STORAGE_KEY, JSON.stringify({ v: STORAGE_VERSION, owned: state.owned, pity: state.pity, online: state.online, claimed: state.claimed, ...(state.owes === undefined || state.owes.length === 0 ? {} : { owes: state.owes }), ...(state.stats === undefined ? {} : { stats: state.stats }), ...deckField(state), ...progressFields(state) }));
     return true;
   } catch {
     return false;

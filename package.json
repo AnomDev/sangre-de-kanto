@@ -1,7 +1,7 @@
 {
   "name": "sangre-de-kanto",
   "private": true,
-  "version": "1.4.0",
+  "version": "1.5.0",
   "description": "Juego táctico de cartas por turnos con los 151 Pokémon de Kanto. Contra la IA sin conexión o en línea por salas.",
   "type": "module",
   "repository": {
@@ -26,6 +26,7 @@
   },
   "dependencies": {
     "@capacitor/android": "^8.6.3",
+    "@capacitor/app": "^8.1.2",
     "@capacitor/core": "^8.6.3",
     "@capacitor/splash-screen": "^8.0.2",
     "@capacitor/status-bar": "^8.0.4",

@@ -9,6 +9,7 @@ import type { PlayerStats } from '../game/stats.ts';
 import type { Card } from '../game/types.ts';
 import { StatsPanel } from './StatsPanel.tsx';
 import { t } from '../i18n/index.ts';
+import { useBackHandler } from '../navigation/useBackHandler.ts';
 
 interface AccountProps {
   /** La cuenta con la sesión iniciada, o null. */
@@ -34,6 +35,7 @@ const BUTTON = 'rounded-lg px-4 py-2 text-sm font-bold focus:outline-none focus-
  * se puede jugar online y apostar: el id de jugador pasa a ser el de la cuenta, así nadie puede hacerse pasar por otro. Sin cuenta se puede jugar contra la IA.
  */
 export function Account({ user, available, reason, onSignedIn, onSignedOut, onClose, profile }: AccountProps) {
+  useBackHandler(true, onClose);
   const [mode, setMode] = useState<AuthMode>('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
