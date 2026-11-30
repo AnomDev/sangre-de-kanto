@@ -35,6 +35,7 @@
 | 📊 **Estadísticas** | Partidas, rachas, victoria más abultada, Pokémon más utilizado y mucho más. |
 | 🌍 **Español e inglés** | Cambia de idioma en **Ajustes**, al instante y sin perder la partida. |
 | 🏆 **Ranking** | Elige tu nombre de entrenador (una sola vez, para siempre) y compite por las victorias. |
+| 🔊 **Sonido** | Efectos sintetizados y el grito de cada Pokémon, a un volumen bajo para que no tape nada. Se silencia con el botón del altavoz o con la tecla **M**. |
 | 📱 **Hecho para el móvil** | Táctil, rápido y con zonas seguras: arrastra las cartas con el dedo. |
 | 📦 **App Android (APK)** | Se empaqueta con Capacitor para instalarla en el móvil como una app más. |
 

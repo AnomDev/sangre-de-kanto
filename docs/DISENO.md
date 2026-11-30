@@ -231,11 +231,12 @@ Medido con mazos Pokémon y tipos: gana al ~89 % frente a un jugador aleatorio, 
 Los gritos se reproducen con un `<audio>` y los efectos con Web Audio: no hay ficheros de sonido en el proyecto. Se desbloquea con el primer gesto del jugador (el «Toca para entrar» de la bienvenida), porque los navegadores no dejan sonar nada antes.
 
 - **Gritos de los Pokémon** (`cries.ts`): PokéAPI los publica en el campo `cries` de `/pokemon/{id}` (`legacy`, los de los juegos clásicos, y `latest`), y la dirección solo depende del número de Pokédex (`https://raw.githubusercontent.com/PokeAPI/cries/main/cries/pokemon/legacy/{id}.ogg`), así que no hace falta ninguna llamada extra. Se usa `legacy`, con `latest` de respaldo si falla. Se descargan por adelantado los de tu mano. Un Ditto transformado grita como el Pokémon que copia.
+- **Volumen de los gritos** (`CRY_VOLUME` en `cries.ts`, **0,25**): son grabaciones con mucho nivel y, al ser un `<audio>`, no pasan por la mezcla de los efectos (que lleva su volumen general de 0,9 y un limitador), así que con el 0,6 de antes tapaban todo lo demás. Con 0,25 quedan a la altura de los efectos. Es un solo número: si se quiere más o menos fuerte, se cambia ahí (de 0 a 1) y se vuelve a compilar. Se aplica al crear cada grito y en cada reproducción, y con el juego silenciado no suena ninguno.
 - **Efectos** (`sfx.ts`): sintetizados con osciladores y ruido. Elegir carta, soltarla en el tablero (golpe), robar, pasar, subir o bajar poder, destruir una carta, **evolución** (arpegio ascendente y acorde), victoria, derrota, empate, premio y carta nueva, y un «clic» en cualquier botón.
 - **Sin música de fondo:** se probó un tema de combate generado por código y se quitó porque no sonaba musical. La pista de Rojo y Azul es de Nintendo y Game Freak y no se incluye.
 - **Silencio:** botón con el altavoz en la cabecera de la partida y en la esquina del menú, y tecla **M**. Se recuerda en `localStorage` (`sangre_de_kanto_sonido`). Con la pestaña oculta el audio se suspende.
 - **Dónde se dispara:** `useDuelAudio` (la pantalla `DuelScreen` la comparten la IA y el online) mira el contador de turnos y el último movimiento: el grito sale de la carta que hay en la casilla jugada, así que tras una evolución grita la forma nueva. `useAppAudio` desbloquea el audio y pone el «clic» y la tecla M.
-- **Pruebas:** `cartas-sonido.test.js` (notas, direcciones de los gritos, conexión con la pantalla y la CSP del servidor).
+- **Pruebas:** `cartas-sonido.test.js` (notas, direcciones de los gritos, conexión con la pantalla y la CSP del servidor) y `cartas-gritos.test.js` (con un `Audio` simulado: el volumen, que se reutiliza el elemento, el silencio, los números inválidos y el respaldo `latest`).
 
 ## Botón «atrás» en Android
 

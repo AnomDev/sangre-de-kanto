@@ -2,7 +2,11 @@ import { isMuted } from './engine.ts';
 
 /** Los gritos de cada Pokémon los publica PokéAPI (campo `cries` de /pokemon/{id}) en su repositorio de GitHub; la URL solo depende del número de Pokédex. */
 const CRIES_BASE = 'https://raw.githubusercontent.com/PokeAPI/cries/main/cries/pokemon';
-const CRY_VOLUME = 0.6;
+/**
+ * Volumen de los gritos (0 a 1). Son grabaciones de PokéAPI con mucho nivel, que no pasan por la mezcla de los efectos (esa lleva su propio volumen general y un limitador),
+ * así que a 0,6 tapaban todo lo demás. 0,25 los deja a la altura de los efectos y del resto del juego. Subir o bajar este número es lo único que hace falta para retocarlo.
+ */
+export const CRY_VOLUME = 0.25;
 const MAX_ID = 1025;
 
 type CrySet = 'legacy' | 'latest';
