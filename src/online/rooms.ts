@@ -1,15 +1,17 @@
 import { get, onDisconnect, onValue, ref, runTransaction, serverTimestamp, set, update } from 'firebase/database';
-import { getFirebaseDatabase } from './firebaseService.ts';
+import { getFirebaseDatabase, getPlayerId } from './firebaseService.ts';
 import { createRoomWith, joinRoomWith, parseRoom } from './roomModel.ts';
 import type { ClaimRoom, JoinPort, RoomData, RoomView } from './roomModel.ts';
 import { sanitizeName } from './identity.ts';
-import { LOBBY_ROOT, forfeitUpdate, guestStartUpdate, hostStartUpdate, lobbyPath, presencePath, privateHandPath, publicStatePath, roomRoot, settlementValue, turnUpdate } from './matchUpdates.ts';
+import { LOBBY_ROOT, emotePath, forfeitUpdate, guestStartUpdate, hostStartUpdate, lobbyPath, presencePath, privateHandPath, publicStatePath, roomRoot, settlementValue, turnUpdate } from './matchUpdates.ts';
 import { buildLobbyWire, parseBetInfo, parseLobby } from './lobbyModel.ts';
 import type { BetInfo, LobbyEntry } from './lobbyModel.ts';
 import type { Bet, Owned, Picks } from '../game/bets.ts';
 import type { PrivateCards } from './matchView.ts';
 import type { GameState } from '../game/types.ts';
 import { decodePrivateHand, decodePublicState } from './syncCodec.ts';
+import { parseEmote } from './emotes.ts';
+import type { EmoteSignal } from './emotes.ts';
 import type { DecodedPublicState, LastMove } from './syncCodec.ts';
 
 export const roomPath = roomRoot;
@@ -119,13 +121,15 @@ export function publishTurn(code: string, playerId: string, canonical: GameState
   return update(ref(getFirebaseDatabase()), turnUpdate(code, playerId, canonical, last, mine, serverTimestamp()));
 }
 
-/** Elimina todo rastro de una sala (al cancelar la espera): la sala y su entrada del lobby. Los fallos de permisos se ignoran. */
+/** Elimina todo rastro de una sala (al cancelar la espera): la mano propia, la sala y su entrada del lobby. Los fallos de permisos se ignoran. */
 export async function leaveRoomData(code: string): Promise<void> {
-  try {
-    await removeLobbyEntry(code);
-    await set(ref(getFirebaseDatabase(), roomPath(code)), null);
-  } catch {
-    // sin permiso para borrar: no es un error para el jugador
+  await removeLobbyEntry(code);
+  for (const path of [privateHandPath(code, getPlayerId()), roomPath(code)]) {
+    try {
+      await set(ref(getFirebaseDatabase(), path), null);
+    } catch {
+      // sin permiso para borrar: no es un error para el jugador
+    }
   }
 }
 
@@ -181,6 +185,20 @@ export function watchPresence(code: string, rivalId: string, onChange: (disconne
     const value: unknown = snapshot.val();
     onChange(typeof value === 'object' && value !== null && (value as { disconnected?: unknown }).disconnected === true);
   });
+}
+
+/** Envía un mensaje rápido al rival: sobrescribe el último emote de este jugador en la sala. */
+export function sendEmote(code: string, playerId: string, emoteId: string): Promise<void> {
+  return set(ref(getFirebaseDatabase(), emotePath(code, playerId)), { id: emoteId, at: serverTimestamp() });
+}
+
+/** Escucha el último emote de un jugador (null mientras no haya enviado ninguno). */
+export function watchEmote(code: string, playerId: string, onEmote: (signal: EmoteSignal | null) => void, onError?: (error: Error) => void): Unsubscribe {
+  return onValue(
+    ref(getFirebaseDatabase(), emotePath(code, playerId)),
+    (snapshot) => onEmote(parseEmote(snapshot.val())),
+    (error) => onError?.(error),
+  );
 }
 
 /** Avisa al rival de que este jugador ha salido de la partida a propósito (abandonar o volver al lobby), sin esperar a que se cierre la pestaña. */

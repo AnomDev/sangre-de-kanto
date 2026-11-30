@@ -3,6 +3,7 @@ import type { Bet, Owned, Picks } from '../game/bets.ts';
 import { asRecord } from '../game/wire.ts';
 import { sanitizeName } from './identity.ts';
 import { isValidRoomCode } from './roomCode.ts';
+import { t } from '../i18n/index.ts';
 
 /** Largo máximo del nombre de una sala (el nombre del entrenador sigue en 20). */
 export const ROOM_NAME_MAX = 30;
@@ -23,7 +24,7 @@ export function roomTitle(name: string, hostName: string): string {
   const own = sanitizeRoomName(name);
   if (own !== '') return own;
   const host = sanitizeName(hostName);
-  return host === '' ? 'Sala sin nombre' : `Sala de ${host}`;
+  return host === '' ? t('Sala sin nombre') : t('Sala de {host}', { host: host });
 }
 
 /** Una sala abierta tal y como se enseña en el lobby público. */

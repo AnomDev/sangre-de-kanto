@@ -7,6 +7,7 @@ import type { Card, Cell, GameState, PlayerId, PowerChangeKind, RowScore } from 
 import { BOARD_COLS } from '../game/types.ts';
 import { useMorphFrom } from '../hooks/useMorph.ts';
 import { useLabels } from './labels.ts';
+import { t } from '../i18n/index.ts';
 
 /** Efecto de la habilidad de la última jugada sobre una casilla: el número que sube flotando sobre ella. */
 export interface FxMark {
@@ -58,15 +59,15 @@ function signed(value: number): string {
 }
 
 function effectLabel(effect: TileEffect): string {
-  if (effect.kind === 'conquer') return `Conquista · ${effect.pawnsAfter}`;
+  if (effect.kind === 'conquer') return t('Conquista · {pawnsAfter}', { pawnsAfter: effect.pawnsAfter });
   if (effect.kind === 'reinforce') return `+1 → ${effect.pawnsAfter}`;
-  if (effect.kind === 'steal') return `Roba · ${effect.pawnsAfter}`;
-  if (effect.kind === 'buff' || effect.kind === 'debuff') return `Poder ${signed(effect.powerDelta ?? 0)} → ${effect.powerAfter ?? ''}`;
-  if (effect.kind === 'destroy') return 'Destruida';
+  if (effect.kind === 'steal') return t('Roba · {pawnsAfter}', { pawnsAfter: effect.pawnsAfter });
+  if (effect.kind === 'buff' || effect.kind === 'debuff') return t('Poder {v1} → {v2}', { v1: signed(effect.powerDelta ?? 0), v2: effect.powerAfter ?? '' });
+  if (effect.kind === 'destroy') return t('Destruida');
   return '';
 }
 
-const SHORT_LABEL: Record<Exclude<EffectKind, 'none'>, string> = { conquer: 'Nueva', reinforce: '+1', steal: 'Roba', buff: 'Buff', debuff: 'Debuff', destroy: 'Muere' };
+const SHORT_LABEL: Record<Exclude<EffectKind, 'none'>, string> = { get conquer() { return t('Nueva'); }, reinforce: '+1', get steal() { return t('Roba'); }, get buff() { return t('Buff'); }, get debuff() { return t('Debuff'); }, get destroy() { return t('Muere'); } };
 
 /** Color del poder de una carta: verde si está mejorada, rojo si está debilitada y blanco si no se ha modificado. */
 function powerTone(bonus: number): string {
@@ -74,19 +75,19 @@ function powerTone(bonus: number): string {
 }
 
 function describeCell(cell: Cell, row: number, col: number, valid: boolean, effect: TileEffect | undefined, typeDelta: number, ownerName: Record<PlayerId, string>): string {
-  const place = `Fila ${row + 1}, columna ${col + 1}`;
+  const place = t('Fila {v1}, columna {v2}', { v1: row + 1, v2: col + 1 });
   let what: string;
   if (cell.card !== null && cell.owner !== null) {
     const bonus = cell.bonus ?? 0;
-    const parts = [`base ${cell.card.power}`];
-    if (bonus !== 0) parts.push(`habilidad ${signed(bonus)}`);
-    if (typeDelta !== 0) parts.push(`tipo ${signed(typeDelta)}`);
+    const parts = [t('base {power}', { power: cell.card.power })];
+    if (bonus !== 0) parts.push(t('habilidad {value}', { value: signed(bonus) }));
+    if (typeDelta !== 0) parts.push(t('tipo {value}', { value: signed(typeDelta) }));
     const modified = parts.length === 1 ? '' : ` (${parts.join(', ')})`;
-    what = `carta ${cell.card.name}, poder ${Math.max(0, cellPower(cell) + typeDelta)}${modified}, ${ownerName[cell.owner]}`;
-  } else if (cell.owner !== null) what = `${ownerName[cell.owner]}, ${cell.pawns} ${cell.pawns === 1 ? 'peón' : 'peones'}`;
-  else what = 'neutral';
+    what = t('carta {name}, poder {v2}{modified}, {v4}', { name: cell.card.name, v2: Math.max(0, cellPower(cell) + typeDelta), modified: modified, v4: ownerName[cell.owner] });
+  } else if (cell.owner !== null) what = cell.pawns === 1 ? t('{owner}, 1 peón', { owner: ownerName[cell.owner] }) : t('{owner}, {n} peones', { owner: ownerName[cell.owner], n: cell.pawns });
+  else what = t('neutral');
   const extras: string[] = [];
-  if (valid) extras.push('se puede jugar aquí');
+  if (valid) extras.push(t('se puede jugar aquí'));
   if (effect !== undefined && effect.kind !== 'none') extras.push(`efecto: ${effectLabel(effect)}`);
   return `${place}: ${what}${extras.length ? '. ' + extras.join('. ') : ''}`;
 }
@@ -214,7 +215,7 @@ function BoardCell({ cell, row, col, valid, dim, effect, isTarget, ghost, recent
           aria-hidden="true"
           className={`pointer-events-none absolute right-0.5 top-0.5 z-[2] rounded px-1 py-0.5 text-[0.55rem] font-extrabold leading-none shadow ${typeShift.after > typeShift.before ? 'bg-lime-300 text-lime-950' : 'bg-orange-400 text-orange-950'}`}
         >
-          Tipo {signed(typeShift.after - typeShift.before)}
+          {t('Tipo {v1}', { v1: signed(typeShift.after - typeShift.before) })}
         </span>
       )}
 
@@ -224,7 +225,7 @@ function BoardCell({ cell, row, col, valid, dim, effect, isTarget, ghost, recent
         <>
           {fx.kind === 'destroy' && <span key={`burst-${fxKey}`} data-fx-burst aria-hidden="true" className="fx-burst pointer-events-none absolute inset-0 rounded-lg border-4 border-red-400" />}
           <span key={`fx-${fxKey}`} data-fx={fx.kind} aria-hidden="true" className={`fx-float pointer-events-none absolute left-1/2 top-1/2 z-[3] whitespace-nowrap rounded px-1 text-sm font-black leading-tight shadow-lg sm:text-base ${FX_TONE[fx.kind]}`}>
-            {fx.kind === 'destroy' ? 'Destruida' : signed(fx.delta)}
+            {fx.kind === 'destroy' ? t('Destruida') : signed(fx.delta)}
           </span>
         </>
       )}
@@ -264,7 +265,7 @@ function RowScoreBadge({ side, value, leading, tied }: RowScoreBadgeProps) {
     >
       <span className="score-label font-bold uppercase tracking-wider opacity-80">{labels.name[side]}</span>
       <span key={value} className={`score-value font-black tabular-nums ${value > 0 ? 'animate-bump' : ''}`}>{value}</span>
-      <span className="score-lead mt-0.5 font-bold leading-none" aria-hidden="true">{leading ? '▲ gana' : tied && value > 0 ? '= empate' : ''}</span>
+      <span className="score-lead mt-0.5 font-bold leading-none" aria-hidden="true">{leading ? t('▲ gana') : tied && value > 0 ? t('= empate') : ''}</span>
     </div>
   );
 }
@@ -293,8 +294,8 @@ export function Board({ game, rows, validCells, cardActive, effects, target, gho
   return (
     <div
       role="group"
-      aria-label="Tablero de 3 filas por 5 columnas"
-      className="board-table grid h-full min-h-0 w-full max-w-[860px] gap-[clamp(0.2rem,0.8vw,0.45rem)] [--score-w:clamp(2.3rem,7vw,3.6rem)]"
+      aria-label={t('Tablero de 3 filas por 5 columnas')}
+      className="board-table grid h-full min-h-0 w-full max-w-[var(--game-w)] gap-[clamp(0.2rem,0.8vw,0.45rem)] [--score-w:clamp(2.3rem,7vw,3.6rem)]"
       style={{ gridTemplateColumns: `var(--score-w) repeat(${BOARD_COLS}, minmax(0, 1fr)) var(--score-w)`, gridTemplateRows: 'repeat(3, minmax(0, 1fr))' }}
     >
       {game.board.map((cells, row) => {

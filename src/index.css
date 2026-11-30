@@ -8,6 +8,9 @@
   /* Alto de la tira de la carta elegida y del hueco que se le reserva bajo el tablero. */
   --held-h: clamp(3.6rem, 11dvh, 5.75rem);
   --dock-h: calc(var(--held-h) + 0.7rem);
+  /* Ancho máximo de la mesa y de las barras que la acompañan. Crece con el alto de la ventana (así, en pantalla completa, el tablero ocupa casi todo el ancho
+     y las casillas siguen siendo casi cuadradas) y nunca baja de los 860 px de siempre; en ventanas estrechas manda el 100 % del ancho. */
+  --game-w: max(860px, 150dvh);
 }
 
 html,

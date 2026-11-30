@@ -25,6 +25,8 @@ const text = html => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
 
 test('menú: dos modalidades, y el multijugador avisa si no está configurado o falta la Pokédex', () => {
   const ready = view.menu(true, true);
+  assert.doesNotMatch(text(ready), /151 Pokémon|Juego táctico/, 'el título no lleva la frase descriptiva debajo');
+  assert.match(text(ready), /Sangre de Kanto/);
   assert.match(ready, /data-play-ai/);
   assert.match(ready, /data-play-online/);
   assert.match(text(ready), /Jugar contra la IA/);

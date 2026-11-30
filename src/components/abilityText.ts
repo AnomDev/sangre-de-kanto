@@ -1,45 +1,46 @@
 import type { Ability, AbilityType } from '../game/types.ts';
+import { t } from '../i18n/index.ts';
 
 /** Palabra corta de la insignia de una habilidad en la mano y en el constructor de mazos. */
 export const ABILITY_BADGE: Readonly<Record<AbilityType, string>> = {
-  BUFF_ALLIES: 'Aliados',
-  DEBUFF_ENEMIES: 'Enemigos',
-  ROW_COMMANDER: 'Fila',
-  ROW_BLAST: 'Ráfaga',
-  GLOBAL_BUFF: 'Todos+',
-  GLOBAL_DEBUFF: 'Todos-',
-  SMITE: 'Golpe',
-  DRAIN: 'Drenar',
-  SELF_SURGE: 'Furia',
-  TRANSFORM: 'Copia',
+  get BUFF_ALLIES() { return t('Aliados'); },
+  get DEBUFF_ENEMIES() { return t('Enemigos'); },
+  get ROW_COMMANDER() { return t('Fila'); },
+  get ROW_BLAST() { return t('Ráfaga'); },
+  get GLOBAL_BUFF() { return t('Todos+'); },
+  get GLOBAL_DEBUFF() { return t('Todos-'); },
+  get SMITE() { return t('Golpe'); },
+  get DRAIN() { return t('Drenar'); },
+  get SELF_SURGE() { return t('Furia'); },
+  get TRANSFORM() { return t('Copia'); },
 };
 
 /** Nombre completo de la habilidad en la ficha emergente. */
 export const ABILITY_NAME: Readonly<Record<AbilityType, string>> = {
-  BUFF_ALLIES: 'Estandarte · mejora a tus aliadas',
-  DEBUFF_ENEMIES: 'Debilitar · resta poder a las rivales',
-  ROW_COMMANDER: 'Comandante · mejora a toda tu fila',
-  ROW_BLAST: 'Ráfaga · golpea a toda la fila rival',
-  GLOBAL_BUFF: 'Himno · mejora a todo tu ejército',
-  GLOBAL_DEBUFF: 'Calamidad · debilita a todo el ejército rival',
-  SMITE: 'Golpe certero · cae sobre la rival más fuerte',
-  DRAIN: 'Drenar · roba poder a la rival más fuerte',
-  SELF_SURGE: 'Furia · crece con tu ejército',
-  TRANSFORM: 'Transformación · copia una carta del tablero',
+  get BUFF_ALLIES() { return t('Estandarte · mejora a tus aliadas'); },
+  get DEBUFF_ENEMIES() { return t('Debilitar · resta poder a las rivales'); },
+  get ROW_COMMANDER() { return t('Comandante · mejora a toda tu fila'); },
+  get ROW_BLAST() { return t('Ráfaga · golpea a toda la fila rival'); },
+  get GLOBAL_BUFF() { return t('Himno · mejora a todo tu ejército'); },
+  get GLOBAL_DEBUFF() { return t('Calamidad · debilita a todo el ejército rival'); },
+  get SMITE() { return t('Golpe certero · cae sobre la rival más fuerte'); },
+  get DRAIN() { return t('Drenar · roba poder a la rival más fuerte'); },
+  get SELF_SURGE() { return t('Furia · crece con tu ejército'); },
+  get TRANSFORM() { return t('Transformación · copia una carta del tablero'); },
 };
 
 /** Dónde actúa la habilidad, para la ficha emergente. */
 export const ABILITY_REACH: Readonly<Record<AbilityType, string>> = {
-  BUFF_ALLIES: 'Actúa sobre las casillas en verde de su diagrama.',
-  DEBUFF_ENEMIES: 'Actúa sobre las casillas en verde de su diagrama; una carta rival que llega a 0 de poder se destruye.',
-  ROW_COMMANDER: 'Actúa sobre las demás cartas de su fila, estén donde estén.',
-  ROW_BLAST: 'Actúa sobre todas las cartas rivales de su fila, estén donde estén; las que llegan a 0 de poder se destruyen.',
-  GLOBAL_BUFF: 'Actúa sobre todas tus demás cartas del tablero, de cualquier fila.',
-  GLOBAL_DEBUFF: 'Actúa sobre todas las cartas rivales del tablero, de cualquier fila; las que llegan a 0 de poder se destruyen.',
-  SMITE: 'Actúa sobre la carta rival con más poder de todo el tablero (si hay empate, la de su fila); si llega a 0 de poder se destruye.',
-  DRAIN: 'Actúa sobre la carta rival con más poder de todo el tablero (si hay empate, la de su fila) y suma ese poder a la propia carta.',
-  SELF_SURGE: 'Actúa sobre sí misma: cuenta tus demás cartas del tablero en el momento de jugarla.',
-  TRANSFORM: 'Al soltarla eliges la carta del tablero (tuya o rival) que copia: toma su tipo, su área y su habilidad. Si el tablero está vacío, se juega como Ditto.',
+  get BUFF_ALLIES() { return t('Actúa sobre las casillas en verde de su diagrama.'); },
+  get DEBUFF_ENEMIES() { return t('Actúa sobre las casillas en verde de su diagrama; una carta rival que llega a 0 de poder se destruye.'); },
+  get ROW_COMMANDER() { return t('Actúa sobre las demás cartas de su fila, estén donde estén.'); },
+  get ROW_BLAST() { return t('Actúa sobre todas las cartas rivales de su fila, estén donde estén; las que llegan a 0 de poder se destruyen.'); },
+  get GLOBAL_BUFF() { return t('Actúa sobre todas tus demás cartas del tablero, de cualquier fila.'); },
+  get GLOBAL_DEBUFF() { return t('Actúa sobre todas las cartas rivales del tablero, de cualquier fila; las que llegan a 0 de poder se destruyen.'); },
+  get SMITE() { return t('Actúa sobre la carta rival con más poder de todo el tablero (si hay empate, la de su fila); si llega a 0 de poder se destruye.'); },
+  get DRAIN() { return t('Actúa sobre la carta rival con más poder de todo el tablero (si hay empate, la de su fila) y suma ese poder a la propia carta.'); },
+  get SELF_SURGE() { return t('Actúa sobre sí misma: cuenta tus demás cartas del tablero en el momento de jugarla.'); },
+  get TRANSFORM() { return t('Al soltarla eliges la carta del tablero (tuya o rival) que copia: toma su tipo, su área y su habilidad. Si el tablero está vacío, se juega como Ditto.'); },
 };
 
 /** Cifra de la insignia de una habilidad: «+2», «-2» o, si no hay valor que mostrar, nada. */

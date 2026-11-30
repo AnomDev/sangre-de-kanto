@@ -1,3 +1,4 @@
+import { t } from '../i18n/index.ts';
 /** Segundos que se espera a Firebase antes de dar la conexión por perdida (una transacción normal tarda menos de uno). */
 export const ONLINE_TIMEOUT_MS = 15000;
 
@@ -5,7 +6,7 @@ export const ONLINE_TIMEOUT_MS = 15000;
 export class OnlineTimeoutError extends Error {
   readonly ms: number;
   constructor(ms: number) {
-    super(`Firebase no respondió en ${Math.round(ms / 1000)} s.`);
+    super(t('Firebase no respondió en {v1} s.', { v1: Math.round(ms / 1000) }));
     this.name = 'OnlineTimeoutError';
     this.ms = ms;
   }
@@ -46,7 +47,7 @@ export function withTimeout<T>(promise: Promise<T>, ms: number, onLate?: (value:
 export const isFirebaseBlockedUri = (uri: string): boolean => /^(wss?|https?):\/\/[^/:]*(firebaseio\.com|firebasedatabase\.app)(:\d+)?(\/|$)/i.test(uri);
 
 export const FIREBASE_BLOCKED_MESSAGE =
-  'El navegador está bloqueando la conexión con Firebase por la política de seguridad (CSP) del servidor que sirve este juego. Permite los dominios de Firebase en connect-src y recarga esta pantalla.';
+  'El navegador está bloqueando la conexión con Firebase porque el servidor de Sancho que sirve este juego es una versión anterior y sigue en marcha. Apágalo y vuelve a abrirlo (Iniciar-Sancho: «Apagar» y después «Abrir Sancho») y recarga esta pantalla.';
 
 export const FIREBASE_TIMEOUT_MESSAGE =
   'No se pudo conectar con Firebase (sin respuesta en 15 s). Puede ser la URL de la base de datos o una red (empresa, VPN, cortafuegos) que bloquea la conexión. Comprueba tu conexión y que VITE_FIREBASE_DATABASE_URL del .env es la URL de tu región (consola de Firebase > Realtime Database > Datos); si la cambiaste, vuelve a compilar el juego.';

@@ -34,14 +34,14 @@ test('un resultado a tiempo no llama a onLate y un error tardío no lanza nada s
 
 test('el plazo por defecto es de 15 s y los mensajes explican la causa y qué hacer', () => {
   assert.equal(ONLINE_TIMEOUT_MS, 15000);
-  assert.match(FIREBASE_BLOCKED_MESSAGE, /política de seguridad/);
-  assert.match(FIREBASE_BLOCKED_MESSAGE, /connect-src/);
+  assert.match(FIREBASE_BLOCKED_MESSAGE, /Sancho/);
+  assert.match(FIREBASE_BLOCKED_MESSAGE, /Apagar/);
   assert.match(FIREBASE_TIMEOUT_MESSAGE, /VITE_FIREBASE_DATABASE_URL/);
   assert.match(FIREBASE_TIMEOUT_MESSAGE, /vuelve a compilar/);
 });
 
 test('se reconocen los bloqueos de la base de datos de Firebase (ws, long polling y regional) y no otros hosts', () => {
-  for (const uri of ['wss://demo-default-rtdb.firebaseio.com/.ws?v=5', 'https://demo-default-rtdb.firebaseio.com/.lp?start=t', 'wss://x-default-rtdb.europe-west1.firebasedatabase.app/.ws?v=5', 'https://x.firebasedatabase.app:443/', 'https://x.firebasedatabase.app']) assert.ok(isFirebaseBlockedUri(uri), uri);
+  for (const uri of ['wss://sangre-kanto-default-rtdb.firebaseio.com/.ws?v=5', 'https://sangre-kanto-default-rtdb.firebaseio.com/.lp?start=t', 'wss://x-default-rtdb.europe-west1.firebasedatabase.app/.ws?v=5', 'https://x.firebasedatabase.app:443/', 'https://x.firebasedatabase.app']) assert.ok(isFirebaseBlockedUri(uri), uri);
   for (const uri of ['', 'https://pokeapi.co/api/v2/pokemon/1', 'https://raw.githubusercontent.com/x.png', 'https://evil.example/?firebaseio.com', 'https://firebaseio.com.evil.example/', 'inline', 'eval']) assert.equal(isFirebaseBlockedUri(uri), false, uri);
 });
 
@@ -85,7 +85,7 @@ test('la comprobación no resuelve dos veces aunque lleguen varios eventos', asy
 
 test('la dirección del WebSocket sale de la URL de la base de datos y se rechaza lo que no es https', () => {
   assert.equal(WEBSOCKET_PROBE_MS, 4000);
-  assert.equal(webSocketUrlFor('https://demo-default-rtdb.europe-west1.firebasedatabase.app'), 'wss://demo-default-rtdb.europe-west1.firebasedatabase.app/.ws?v=5&ns=demo-default-rtdb');
+  assert.equal(webSocketUrlFor('https://sangre-kanto-default-rtdb.europe-west1.firebasedatabase.app'), 'wss://sangre-kanto-default-rtdb.europe-west1.firebasedatabase.app/.ws?v=5&ns=sangre-kanto-default-rtdb');
   assert.equal(webSocketUrlFor('https://x-default-rtdb.firebaseio.com/'), 'wss://x-default-rtdb.firebaseio.com/.ws?v=5&ns=x-default-rtdb');
   for (const bad of ['', 'x', 'http://x.firebaseio.com', 'ftp://x', 'PEGA_AQUI']) assert.equal(webSocketUrlFor(bad), null, bad);
 });

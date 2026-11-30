@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 
-/** Elemento que se pone a pantalla completa: el marco (iframe) que contiene el juego si está incrustado, o la propia página si está suelto. */
+/** Elemento que se pone a pantalla completa: el marco (iframe) que contiene el juego dentro de Sancho, o la propia página si está suelto. */
 function fullscreenTarget(): HTMLElement {
   try {
     // No vale `instanceof HTMLElement`: el marco pertenece al documento padre y allí HTMLElement es otro constructor.
@@ -20,8 +20,8 @@ export interface FullscreenControl {
 }
 
 /**
- * Pantalla completa del juego. Funciona igual suelto que incrustado en un marco (en ese caso el que pasa a pantalla completa
- * es el marco, de modo que el botón de la página que lo incrusta y el del juego comparten estado). La tecla F alterna el modo; Esc lo cierra (lo hace el navegador).
+ * Pantalla completa del juego. Funciona igual suelto que dentro del marco de Sancho (en ese caso el que pasa a pantalla completa
+ * es el marco, de modo que el botón de Sancho y el del juego comparten estado). La tecla F alterna el modo; Esc lo cierra (lo hace el navegador).
  */
 export function useFullscreen(): FullscreenControl {
   const [active, setActive] = useState(false);

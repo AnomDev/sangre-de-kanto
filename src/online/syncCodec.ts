@@ -300,7 +300,7 @@ export function decodePublicState(raw: unknown): DecodedPublicState | null {
   return { board, current: toEngine(raw.current), consecutivePasses: raw.passes, status: raw.status, turn: raw.turn, handCounts, deckCounts, last };
 }
 
-/** `rooms/{código}/privateHands/{playerId}`: mano y mazo restante de un jugador. Una lista vacía se omite (Firebase no guarda arrays vacíos). */
+/** `hands/{código}/{playerId}`: mano y mazo restante de un jugador. Una lista vacía se omite (Firebase no guarda arrays vacíos). */
 export interface PrivateHand {
   readonly hand?: readonly WireCard[];
   readonly deck?: readonly WireCard[];

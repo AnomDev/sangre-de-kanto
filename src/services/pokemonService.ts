@@ -1,6 +1,7 @@
 import { validateCard } from '../game/cards.ts';
 import { officialArtworkUrl, patternFor, pokemonToCard, POKEDEX_SIZE, summarizePokemon } from '../game/pokemonCards.ts';
 import type { Card } from '../game/types.ts';
+import { t } from '../i18n/index.ts';
 
 export const CACHE_KEY = 'corona_indigo_deck_v1';
 export const POKEAPI_URL = 'https://pokeapi.co/api/v2/pokemon';
@@ -119,7 +120,7 @@ const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout
 async function fetchSummary(id: number, options: Required<Pick<LoadPokedexOptions, 'retries' | 'retryDelayMs' | 'timeoutMs'>> & { fetchFn: typeof fetch; signal: AbortSignal }) {
   let lastError: unknown;
   for (let attempt = 0; attempt <= options.retries; attempt++) {
-    if (options.signal.aborted) throw new DOMException('Descarga cancelada', 'AbortError');
+    if (options.signal.aborted) throw new DOMException(t('Descarga cancelada'), 'AbortError');
     const controller = new AbortController();
     const forward = (): void => controller.abort();
     options.signal.addEventListener('abort', forward, { once: true });
@@ -127,12 +128,12 @@ async function fetchSummary(id: number, options: Required<Pick<LoadPokedexOption
     try {
       const response = await options.fetchFn(`${POKEAPI_URL}/${id}`, { signal: controller.signal });
       if (!response.ok) {
-        const error = new Error(`PokéAPI respondió ${response.status} para el Pokémon ${id}`);
+        const error = new Error(t('PokéAPI respondió {status} para el Pokémon {id}', { status: response.status, id: id }));
         if (response.status === 404) throw Object.assign(error, { permanent: true });
         throw error;
       }
       const summary = summarizePokemon(await response.json());
-      if (summary.id !== id) throw Object.assign(new Error(`PokéAPI devolvió el Pokémon ${summary.id} al pedir el ${id}`), { permanent: true });
+      if (summary.id !== id) throw Object.assign(new Error(t('PokéAPI devolvió el Pokémon {id} al pedir el {id2}', { id: summary.id, id2: id })), { permanent: true });
       return summary;
     } catch (error) {
       lastError = error;
@@ -169,7 +170,7 @@ export async function loadPokedex(options: LoadPokedexOptions = {}): Promise<Pok
   options.onProgress?.({ done, total });
 
   for (let start = 1; start <= total; start += batchSize) {
-    if (external.aborted) throw new DOMException('Descarga cancelada', 'AbortError');
+    if (external.aborted) throw new DOMException(t('Descarga cancelada'), 'AbortError');
     const ids = Array.from({ length: Math.min(batchSize, total - start + 1) }, (_, index) => start + index);
     const batch = new AbortController();
     const stopBatch = (): void => batch.abort();
@@ -191,10 +192,10 @@ export async function loadPokedex(options: LoadPokedexOptions = {}): Promise<Pok
         }),
       );
     } catch (error) {
-      if (external.aborted) throw new DOMException('Descarga cancelada', 'AbortError');
+      if (external.aborted) throw new DOMException(t('Descarga cancelada'), 'AbortError');
       const first = failed[0];
       const reason = error instanceof Error ? error.message : String(error);
-      throw new PokedexError(`No se pudo descargar la Pokédex (Pokémon ${first ?? '?'}): ${reason}`, failed);
+      throw new PokedexError(t('No se pudo descargar la Pokédex (Pokémon {v1}): {reason}', { v1: first ?? '?', reason: reason }), failed);
     } finally {
       external.removeEventListener('abort', stopBatch);
     }

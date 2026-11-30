@@ -1,7 +1,7 @@
 {
   "name": "sangre-de-kanto",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.4.0",
   "description": "Juego táctico de cartas por turnos con los 151 Pokémon de Kanto. Contra la IA sin conexión o en línea por salas.",
   "type": "module",
   "repository": {
@@ -21,14 +21,21 @@
     "test:ditto": "node tests/cartas-ditto-navegador.cjs",
     "capturas": "node tests/cartas-capturas.cjs capturas",
     "balance": "node tests/cartas-balance-simulador.mjs",
-    "pokedex": "node scripts/generar-pokedex.mjs tests/fixtures/pokedex-gen1.json"
+    "pokedex": "node scripts/generar-pokedex.mjs tests/fixtures/pokedex-gen1.json",
+    "android:sync": "vite build --base=./ --outDir dist-web && cap sync android"
   },
   "dependencies": {
+    "@capacitor/android": "^8.6.3",
+    "@capacitor/core": "^8.6.3",
+    "@capacitor/splash-screen": "^8.0.2",
+    "@capacitor/status-bar": "^8.0.4",
     "firebase": "^11.10.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"
   },
   "devDependencies": {
+    "@capacitor/assets": "^4.0.0",
+    "@capacitor/cli": "^8.6.3",
     "@types/react": "^18.3.5",
     "@types/react-dom": "^18.3.0",
     "@vitejs/plugin-react": "^5.1.1",

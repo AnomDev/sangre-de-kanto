@@ -7,6 +7,7 @@ import { betPhase } from '../online/betFlow.ts';
 import type { BetPhase } from '../online/betFlow.ts';
 import type { BetInfo } from '../online/lobbyModel.ts';
 import { watchBetInfo, writeSettlement } from '../online/rooms.ts';
+import { t } from '../i18n/index.ts';
 
 export interface BetSettlement {
   readonly bet: Bet;
@@ -47,7 +48,7 @@ export function useBetSettlement({ code, playerId, rivalId, gameWinner, catalog,
   const api = useRef(collection);
   api.current = collection;
 
-  useEffect(() => watchBetInfo(code, setInfo, () => setError('No se pudo leer la apuesta de la sala.')), [code]);
+  useEffect(() => watchBetInfo(code, setInfo, () => setError(t('No se pudo leer la apuesta de la sala.'))), [code]);
 
   const bet: Bet = info?.bet ?? 0;
   const phase = betPhase({ bet, playerId, rivalId, gameWinner, info });
@@ -77,16 +78,16 @@ export function useBetSettlement({ code, playerId, rivalId, gameWinner, catalog,
 
   const submit = useCallback(
     async (picks: Picks): Promise<string | null> => {
-      if (pool === null) return 'No se pudo leer la colección de tu rival.';
+      if (pool === null) return t('No se pudo leer la colección de tu rival.');
       const check = validatePicks(pool, catalog, picks, bet);
       if (!check.ok) return check.message;
       setWorking(true);
       setError(null);
       try {
         const committed = await writeSettlement(code, playerId, picks);
-        return committed ? null : 'Ya se habían elegido las cartas de esta apuesta.';
+        return committed ? null : t('Ya se habían elegido las cartas de esta apuesta.');
       } catch (failure) {
-        return `No se pudo enviar la elección: ${failure instanceof Error ? failure.message : 'error desconocido'}.`;
+        return t('No se pudo enviar la elección: {v1}.', { v1: failure instanceof Error ? failure.message : t('error desconocido') });
       } finally {
         setWorking(false);
       }

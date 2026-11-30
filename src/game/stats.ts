@@ -1,3 +1,5 @@
+import { localeTag } from '../i18n/index.ts';
+
 /*
  * ESTADÍSTICAS DEL JUGADOR. Se guardan dentro de la colección (`CollectionState.stats`), así que viajan con la cuenta a la nube y con la copia del navegador.
  * Todo son contadores pequeños y acotados: aunque se juegue durante años, ocupan unos pocos KB (el peor caso, con las 151 cartas usadas, cabe sobrado en
@@ -220,8 +222,8 @@ export function trimStats(stats: PlayerStats, limit: number): PlayerStats {
   return { ...stats, cardUse };
 }
 
-/** Fecha corta y legible en español: «12 de marzo de 2026». */
+/** Fecha corta y legible en el idioma elegido: «12 de marzo de 2026» / «12 March 2026». */
 export function formatDate(at: number): string {
   if (!Number.isFinite(at) || at <= 0) return '';
-  return new Date(at).toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' });
+  return new Date(at).toLocaleDateString(localeTag(), { day: 'numeric', month: 'long', year: 'numeric' });
 }

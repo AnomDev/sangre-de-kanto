@@ -4,6 +4,7 @@ import { describeAbility } from '../game/pokemonCards.ts';
 import type { Card, Offset } from '../game/types.ts';
 import { abilityBadge, abilityValue, ABILITY_BADGE } from './abilityText.ts';
 import { CardImage, isLegendary, tierOf, typeColor, typeStyle } from './cardArt.tsx';
+import { t } from '../i18n/index.ts';
 
 /** Píxeles que hay que mover el puntero para que una pulsación pase a ser un arrastre. */
 const DRAG_THRESHOLD = 6;
@@ -45,7 +46,7 @@ function PatternGrid({ pattern, variant = 'tray' }: PatternGridProps) {
     }
   }
   return (
-    <div data-pattern={variant} className={variant === 'chip' ? 'chip-grid grid shrink-0 gap-px' : 'hand-grid mx-auto gap-px'} style={{ gridTemplateColumns: `repeat(${size}, minmax(0, 1fr))` }} role="img" aria-label={`Influencia en ${pattern.length} casillas`}>
+    <div data-pattern={variant} className={variant === 'chip' ? 'chip-grid grid shrink-0 gap-px' : 'hand-grid mx-auto gap-px'} style={{ gridTemplateColumns: `repeat(${size}, minmax(0, 1fr))` }} role="img" aria-label={t('Influencia en {length} casillas', { length: pattern.length })}>
       {cells}
     </div>
   );
@@ -79,7 +80,7 @@ function CardView({ card, selected, playable, fresh, disabled, dragging, index, 
       data-type={card.primaryType ?? ''}
       aria-pressed={selected}
       data-tip={`card:${card.id}`} data-tip-no-hold
-      aria-label={`${card.name}, coste ${card.cost}, poder ${card.power}.${style.label ? ' Tipo ' + style.label + '.' : ''} ${effect ?? ''}`}
+      aria-label={t('{name}, coste {cost}, poder {power}.{v4} {v5}', { name: card.name, cost: card.cost, power: card.power, v4: style.label ? t(' Tipo ') + style.label + '.' : '', v5: effect ?? '' })}
       data-fan={fan !== undefined ? 'true' : undefined}
       data-tier={tierOf(card)}
       data-legendary={isLegendary(card) ? 'true' : undefined}
@@ -95,15 +96,15 @@ function CardView({ card, selected, playable, fresh, disabled, dragging, index, 
       onBlur={() => onHover(false)}
       className={`hand-card relative touch-none select-none ${sizing} rounded-xl border-2 bg-slate-950 bg-gradient-to-b ${style.tint} via-slate-900 to-slate-950 p-1.5 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-white ${style.border} ${dragging ? 'opacity-30' : ''} ${fresh ? 'animate-flash' : ''}`}
     >
-      {fresh && <span className="absolute -top-2 right-1 z-10 rounded bg-amber-300 px-1.5 text-[0.55rem] font-extrabold uppercase text-amber-950">Nueva</span>}
+      {fresh && <span className="absolute -top-2 right-1 z-10 rounded bg-amber-300 px-1.5 text-[0.55rem] font-extrabold uppercase text-amber-950">{t('Nueva')}</span>}
       <div className="flex h-full min-h-0 w-full flex-col gap-1 overflow-hidden">
         <div className="flex shrink-0 items-start justify-between gap-1">
-          <span className="flex flex-wrap gap-[0.15rem] pt-0.5" title={`Coste: ${card.cost} ${card.cost === 1 ? 'peón' : 'peones'}`} aria-hidden="true" data-cost={card.cost}>
+          <span className="flex flex-wrap gap-[0.15rem] pt-0.5" title={t('Coste: {cost} {v2}', { cost: card.cost, v2: card.cost === 1 ? t('peón') : t('peones') })} aria-hidden="true" data-cost={card.cost}>
             {Array.from({ length: card.cost }, (_, index) => (
               <span key={index} className="hand-pawn rounded-full bg-gradient-to-b from-amber-100 to-amber-400 ring-1 ring-amber-200/70" />
             ))}
           </span>
-          <span data-card-power className="hand-power font-black tabular-nums text-amber-300 drop-shadow" title="Poder">{card.power}</span>
+          <span data-card-power className="hand-power font-black tabular-nums text-amber-300 drop-shadow" title={t('Poder')}>{card.power}</span>
         </div>
         <div className="card-stage relative min-h-0 flex-1 overflow-hidden rounded-lg">
           <CardImage key={card.id} card={card} className="absolute inset-0 h-full w-full p-0.5 text-3xl" />
@@ -122,7 +123,7 @@ function CardView({ card, selected, playable, fresh, disabled, dragging, index, 
         </div>
         <PatternGrid pattern={card.influencePattern} />
         <span data-card-effect className="hand-effect text-center leading-snug text-slate-300">{effect}</span>
-        {!playable && !disabled && <span className="hand-warning text-center text-[0.56rem] font-semibold leading-tight text-slate-400">Sin casillas válidas</span>}
+        {!playable && !disabled && <span className="hand-warning text-center text-[0.56rem] font-semibold leading-tight text-slate-400">{t('Sin casillas válidas')}</span>}
       </div>
     </button>
   );
@@ -154,7 +155,7 @@ function HeldChip({ card, dragging, onPress, onKeyboard, onHover }: HeldChipProp
       style={{ '--type-color': typeColor(card.primaryType) } as CSSProperties}
       aria-pressed="true"
       data-tip={`card:${card.id}`} data-tip-no-hold
-      aria-label={`${card.name} elegida, coste ${card.cost}, poder ${card.power}. ${effect ?? ''} Púlsala para elegir otra carta o arrástrala al tablero.`}
+      aria-label={t('{name} elegida, coste {cost}, poder {power}. {v4} Púlsala para elegir otra carta o arrástrala al tablero.', { name: card.name, cost: card.cost, power: card.power, v4: effect ?? '' })}
       onPointerDown={onPress}
       onClick={(event) => {
         if (event.detail === 0) onKeyboard();
@@ -171,7 +172,7 @@ function HeldChip({ card, dragging, onPress, onKeyboard, onHover }: HeldChipProp
       <div className="flex min-w-0 flex-1 flex-col justify-center gap-0.5">
         <span data-card-name className="truncate text-sm font-bold leading-tight">{card.name}</span>
         <span className="flex flex-wrap items-center gap-1">
-          <span className="flex gap-[0.15rem]" data-cost={card.cost} title={`Coste: ${card.cost} ${card.cost === 1 ? 'peón' : 'peones'}`} aria-hidden="true">
+          <span className="flex gap-[0.15rem]" data-cost={card.cost} title={t('Coste: {cost} {v2}', { cost: card.cost, v2: card.cost === 1 ? t('peón') : t('peones') })} aria-hidden="true">
             {Array.from({ length: card.cost }, (_, index) => (
               <span key={index} className="h-3 w-3 rounded-full bg-gradient-to-b from-amber-100 to-amber-400 ring-1 ring-amber-200/70" />
             ))}
@@ -183,10 +184,10 @@ function HeldChip({ card, dragging, onPress, onKeyboard, onHover }: HeldChipProp
             </span>
           )}
         </span>
-        <span data-card-effect className="chip-effect text-[0.62rem] leading-snug text-slate-300">{effect ?? 'Sin habilidad: solo aporta su poder.'}</span>
+        <span data-card-effect className="chip-effect text-[0.62rem] leading-snug text-slate-300">{effect ?? t('Sin habilidad: solo aporta su poder.')}</span>
       </div>
       <div className="flex shrink-0 flex-col items-center leading-none">
-        <span className="text-[0.5rem] font-bold uppercase tracking-wider text-slate-400">Poder</span>
+        <span className="text-[0.5rem] font-bold uppercase tracking-wider text-slate-400">{t('Poder')}</span>
         <span data-card-power className="text-3xl font-black tabular-nums text-amber-300 drop-shadow">{card.power}</span>
       </div>
       <PatternGrid pattern={card.influencePattern} variant="chip" />
@@ -368,7 +369,7 @@ export function Hand({ cards, selectedId, playableIds, freshId, humanTurn, onSel
   if (holding !== undefined) {
     dock = (
       <div className="pointer-events-none fixed inset-x-0 bottom-0 z-30 flex justify-center px-2 pb-2">
-        <section aria-label="Carta elegida" data-hand data-held className={`${drag === null ? 'pointer-events-auto' : 'pointer-events-none'} h-[var(--held-h)] w-full max-w-[26rem]`}>
+        <section aria-label={t('Carta elegida')} data-hand data-held className={`${drag === null ? 'pointer-events-auto' : 'pointer-events-none'} h-[var(--held-h)] w-full max-w-[26rem]`}>
           <HeldChip
             card={holding}
             dragging={drag?.id === holding.id}
@@ -385,19 +386,19 @@ export function Hand({ cards, selectedId, playableIds, freshId, humanTurn, onSel
     dock = (
       <div className="pointer-events-none fixed inset-x-0 bottom-0 z-30 flex justify-center">
         <div className="absolute inset-x-0 bottom-0 h-[calc(var(--hand-h)+3.5rem)] bg-gradient-to-t from-slate-950 via-slate-950/95 to-transparent" aria-hidden="true" />
-        <section aria-label="Tu mano" className="relative flex w-full max-w-[860px] flex-col gap-1 px-2 pb-2">
+        <section aria-label={t('Tu mano')} className="relative flex w-full max-w-[860px] flex-col gap-1 px-2 pb-2">
           <div className="flex items-center justify-between gap-2">
             <h2 className="hand-title text-[0.65rem] font-semibold uppercase tracking-wider text-slate-200">
-              Tu mano ({cards.length}){humanTurn ? ' · pulsa una carta o arrástrala al tablero' : ''}
+              {t('Tu mano ({length}){v2}', { length: cards.length, v2: humanTurn ? t(' · pulsa una carta o arrástrala al tablero') : '' })}
             </h2>
             {!humanTurn && (
               <button type="button" data-hand-close onClick={() => setPeek(false)} className="pointer-events-auto rounded-md border border-slate-600 bg-slate-900/90 px-2 py-0.5 text-[0.65rem] font-semibold text-slate-200 hover:border-slate-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-white">
-                Cerrar
+                {t('Cerrar')}
               </button>
             )}
           </div>
           {cards.length === 0 ? (
-            <p className="pointer-events-auto rounded-xl border border-dashed border-slate-700 bg-slate-900/90 p-3 text-sm text-slate-400">No te quedan cartas en la mano.</p>
+            <p className="pointer-events-auto rounded-xl border border-dashed border-slate-700 bg-slate-900/90 p-3 text-sm text-slate-400">{t('No te quedan cartas en la mano.')}</p>
           ) : (
             <div ref={trayRef} data-hand data-crowded={crowded ? 'true' : undefined} className={`pointer-events-none flex h-[var(--hand-h)] w-full pt-2 [&>*]:pointer-events-auto ${crowded ? 'justify-start' : 'justify-center gap-[clamp(0.2rem,0.9vw,0.6rem)]'}`}>
               {cards.map((card, index) => view(card, index))}
@@ -416,7 +417,7 @@ export function Hand({ cards, selectedId, playableIds, freshId, humanTurn, onSel
           onClick={() => setPeek(true)}
           className="pointer-events-auto rounded-full border border-slate-600 bg-slate-900/95 px-4 py-1.5 text-xs font-semibold text-slate-200 shadow-lg hover:border-slate-300 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
         >
-          Mano ({cards.length}) · ver cartas
+          {t('Mano ({length}) · ver cartas', { length: cards.length })}
         </button>
       </div>
     );

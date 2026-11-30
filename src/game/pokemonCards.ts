@@ -1,5 +1,6 @@
 import type { Ability, Card } from './types.ts';
 import { patternFor } from './patterns.ts';
+import { t } from '../i18n/index.ts';
 
 export { patternFor } from './patterns.ts';
 
@@ -33,24 +34,24 @@ const isRecord = (value: unknown): value is Record<string, unknown> => typeof va
  * si la respuesta no tiene la forma esperada.
  */
 export function summarizePokemon(raw: unknown): PokemonSummary {
-  if (!isRecord(raw)) throw new Error('Respuesta de PokéAPI no válida');
+  if (!isRecord(raw)) throw new Error(t('Respuesta de PokéAPI no válida'));
   const { id, name, stats, types } = raw;
-  if (typeof id !== 'number' || !Number.isInteger(id) || id < 1) throw new Error('Pokémon sin id válido');
-  if (typeof name !== 'string' || name === '') throw new Error(`Pokémon ${id} sin nombre`);
-  if (!Array.isArray(stats) || !Array.isArray(types) || types.length === 0) throw new Error(`Pokémon ${id} sin estadísticas o tipos`);
+  if (typeof id !== 'number' || !Number.isInteger(id) || id < 1) throw new Error(t('Pokémon sin id válido'));
+  if (typeof name !== 'string' || name === '') throw new Error(t('Pokémon {id} sin nombre', { id: id }));
+  if (!Array.isArray(stats) || !Array.isArray(types) || types.length === 0) throw new Error(t('Pokémon {id} sin estadísticas o tipos', { id: id }));
   return {
     id,
     name,
     stats: stats.map((entry) => {
       const statName = isRecord(entry) && isRecord(entry.stat) ? entry.stat.name : undefined;
       const base = isRecord(entry) ? entry.base_stat : undefined;
-      if (typeof statName !== 'string' || typeof base !== 'number' || !Number.isFinite(base)) throw new Error(`Pokémon ${id} con estadísticas no válidas`);
+      if (typeof statName !== 'string' || typeof base !== 'number' || !Number.isFinite(base)) throw new Error(t('Pokémon {id} con estadísticas no válidas', { id: id }));
       return { base_stat: base, stat: { name: statName } };
     }),
     types: types.map((entry, index) => {
       const typeName = isRecord(entry) && isRecord(entry.type) ? entry.type.name : undefined;
       const slot = isRecord(entry) && typeof entry.slot === 'number' ? entry.slot : index + 1;
-      if (typeof typeName !== 'string') throw new Error(`Pokémon ${id} con tipos no válidos`);
+      if (typeof typeName !== 'string') throw new Error(t('Pokémon {id} con tipos no válidos', { id: id }));
       return { slot, type: { name: typeName } };
     }),
   };
@@ -79,16 +80,16 @@ export const powerFromAttack = (attack: number, specialAttack: number): number =
 /** Descripción breve del efecto de una habilidad, para mostrarla en la carta. */
 export function describeAbility(ability: Ability): string {
   const { type, value } = ability;
-  if (type === 'BUFF_ALLIES') return `Al jugarla: +${value} de poder a tus cartas de su patrón.`;
-  if (type === 'DEBUFF_ENEMIES') return `Al jugarla: -${value} de poder a las cartas rivales de su patrón (a 0, se destruyen).`;
-  if (type === 'ROW_COMMANDER') return `Al jugarla: +${value} de poder a tus demás cartas de su fila.`;
-  if (type === 'ROW_BLAST') return `Al jugarla: -${value} de poder a todas las cartas rivales de su fila (a 0, se destruyen).`;
-  if (type === 'GLOBAL_BUFF') return `Al jugarla: +${value} de poder a todas tus demás cartas del tablero.`;
-  if (type === 'GLOBAL_DEBUFF') return `Al jugarla: -${value} de poder a todas las cartas rivales del tablero (a 0, se destruyen).`;
-  if (type === 'SMITE') return `Al jugarla: -${value} de poder a la carta rival más fuerte del tablero (a 0, se destruye).`;
-  if (type === 'DRAIN') return `Al jugarla: -${value} de poder a la carta rival más fuerte del tablero (a 0, se destruye) y ella gana +${value}.`;
-  if (type === 'SELF_SURGE') return `Al jugarla: gana +${value} de poder por cada otra carta tuya que haya en el tablero.`;
-  return `Al jugarla: elige una carta del tablero (tuya o rival) y se transforma en ella, con ${value} menos de poder.`;
+  if (type === 'BUFF_ALLIES') return t('Al jugarla: +{value} de poder a tus cartas de su patrón.', { value: value });
+  if (type === 'DEBUFF_ENEMIES') return t('Al jugarla: -{value} de poder a las cartas rivales de su patrón (a 0, se destruyen).', { value: value });
+  if (type === 'ROW_COMMANDER') return t('Al jugarla: +{value} de poder a tus demás cartas de su fila.', { value: value });
+  if (type === 'ROW_BLAST') return t('Al jugarla: -{value} de poder a todas las cartas rivales de su fila (a 0, se destruyen).', { value: value });
+  if (type === 'GLOBAL_BUFF') return t('Al jugarla: +{value} de poder a todas tus demás cartas del tablero.', { value: value });
+  if (type === 'GLOBAL_DEBUFF') return t('Al jugarla: -{value} de poder a todas las cartas rivales del tablero (a 0, se destruyen).', { value: value });
+  if (type === 'SMITE') return t('Al jugarla: -{value} de poder a la carta rival más fuerte del tablero (a 0, se destruye).', { value: value });
+  if (type === 'DRAIN') return t('Al jugarla: -{value} de poder a la carta rival más fuerte del tablero (a 0, se destruye) y ella gana +{value}.', { value: value });
+  if (type === 'SELF_SURGE') return t('Al jugarla: gana +{value} de poder por cada otra carta tuya que haya en el tablero.', { value: value });
+  return t('Al jugarla: elige una carta del tablero (tuya o rival) y se transforma en ella, con {value} menos de poder.', { value: value });
 }
 
 /**
@@ -193,7 +194,7 @@ export function buildPokemonDeck(collection: readonly Card[], rng: () => number 
   const deck: Card[] = [];
   for (const [costText, amount] of Object.entries(DECK_COMPOSITION)) {
     const pool = collection.filter((card) => card.cost === Number(costText));
-    if (pool.length < amount) throw new Error(`La colección solo tiene ${pool.length} cartas de coste ${costText} y se necesitan ${amount}`);
+    if (pool.length < amount) throw new Error(t('La colección solo tiene {length} cartas de coste {costText} y se necesitan {amount}', { length: pool.length, costText: costText, amount: amount }));
     for (let picked = 0; picked < amount; picked++) {
       const weightOf = (card: Card): number => Math.max(0, weights[card.id] ?? 1);
       let target = rng() * pool.reduce((sum, card) => sum + weightOf(card), 0);

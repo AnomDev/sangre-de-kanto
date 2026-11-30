@@ -5,12 +5,14 @@ import { pokedexId } from './pokemonCards.ts';
 import { MAX_OWNED_COPIES } from './collection.ts';
 import type { CollectionState } from './collection.ts';
 import type { Card } from './types.ts';
+import { t } from '../i18n/index.ts';
 
 /*
- * TIENDA DE TRUEQUE. Se cambian cartas por otra carta, sin dinero: lo que das «vale» menos de lo que recibes (se pierde una parte en cada cambio),
- * así que cambiar nunca sale gratis y no se puede ganar valor dando vueltas. Todo lo ajustable está en `TRADE_CONFIG`.
+ * TIENDA DE TRUEQUE. Se cambian cartas por otras cartas, valoradas en euros (€): lo que das «vale» menos de lo que recibes (se pierde una parte en cada cambio),
+ * así que cambiar nunca sale gratis y no se puede ganar valor dando vueltas. Se pueden comprar varias cartas (y varias copias de la misma) en un solo cambio,
+ * para aprovechar el valor de una carta cara. Todo lo ajustable está en `TRADE_CONFIG`.
  *
- * Valor de una carta = base por coste + ajuste por poder + bonus de habilidad, multiplicado por lo rara que es según la tabla de drops
+ * Valor de una carta = base por coste + ajuste por poder + ajuste por área de influencia + bonus de habilidad, multiplicado por lo rara que es según la tabla de drops
  * (`DROP_CONFIG.cardMultipliers`: Mewtwo, que casi no sale, vale mucho más que un Pidgey). Comprar una carta cuesta su valor; venderla da
  * `sellRate` de su valor (redondeado hacia abajo, mínimo 1).
  */
@@ -19,9 +21,16 @@ export const TRADE_CONFIG = {
   costBase: { 1: 4, 2: 10, 3: 28 } as Readonly<Record<number, number>>,
   /** Poder «normal» de cada coste: por encima la carta vale más y por debajo, menos. */
   typicalPower: { 1: 3, 2: 5, 3: 6 } as Readonly<Record<number, number>>,
-  /** Puntos de valor por cada punto de poder sobre (o bajo) el normal de su coste. */
+  /** € de valor por cada punto de poder sobre (o bajo) el normal de su coste. */
   powerStep: 1,
-  /** Puntos extra si la carta tiene habilidad. */
+  /**
+   * Casillas de influencia «normales» de cada coste. Medido con 200 000 partidas simuladas, el área es lo que más pesa en ganar (una casilla más rinde más que
+   * un punto de poder) y antes no contaba nada: Kakuna y Metapod (4 casillas por coste 1) valían lo mismo que un Squirtle.
+   */
+  typicalCells: { 1: 2, 2: 4, 3: 5 } as Readonly<Record<number, number>>,
+  /** € de valor por cada casilla de influencia sobre (o bajo) la normal de su coste. Menos de lo medido (~2,5 poderes) para no desordenar la economía de golpe. */
+  areaStep: 1.5,
+  /** € extra si la carta tiene habilidad. */
   abilityBonus: 2,
   /** Valor mínimo de cualquier carta. */
   minValue: 2,
@@ -29,8 +38,11 @@ export const TRADE_CONFIG = {
   rarityExponent: 1,
   /** Tope del factor de rareza, para que una carta rarísima no cueste un número absurdo. */
   maxRarityFactor: 10,
-  /** Valor fijado a mano por número de Pokédex (manda sobre la fórmula). Vacío por defecto. */
-  cardValues: {} as Readonly<Record<string, number>>,
+  /**
+   * Valor fijado a mano por número de Pokédex (manda sobre la fórmula). Ditto (132) cuesta como una carta de coste 3 normal: por un solo peón se
+   * convierte en cualquier carta del tablero (incluidas las legendarias), con su área y su habilidad, y la fórmula, que solo ve su poder 2, le daba 5 €.
+   */
+  cardValues: { '132': 28 } as Readonly<Record<string, number>>,
   /** Fracción del valor que recibes al dar una carta: 0,8 = pierdes un 20 % en cada cambio. Siempre < 1. */
   sellRate: 0.8,
 } as const;
@@ -41,35 +53,67 @@ export function tradeValue(card: Card): number {
   if (fixed !== undefined) return Math.max(1, Math.round(fixed));
   const base = TRADE_CONFIG.costBase[card.cost] ?? TRADE_CONFIG.costBase[3];
   const normal = TRADE_CONFIG.typicalPower[card.cost] ?? TRADE_CONFIG.typicalPower[3];
-  const raw = Math.max(TRADE_CONFIG.minValue, base + (card.power - normal) * TRADE_CONFIG.powerStep + (card.ability === undefined ? 0 : TRADE_CONFIG.abilityBonus));
+  const cells = TRADE_CONFIG.typicalCells[card.cost] ?? TRADE_CONFIG.typicalCells[3];
+  const area = (card.influencePattern.length - cells) * TRADE_CONFIG.areaStep;
+  const raw = Math.max(TRADE_CONFIG.minValue, base + (card.power - normal) * TRADE_CONFIG.powerStep + area + (card.ability === undefined ? 0 : TRADE_CONFIG.abilityBonus));
   const multiplier = DROP_CONFIG.cardMultipliers[card.id] ?? 1;
   const rarity = multiplier >= 1 ? 1 : Math.min(TRADE_CONFIG.maxRarityFactor, (1 / Math.max(multiplier, 0.01)) ** TRADE_CONFIG.rarityExponent);
   return Math.max(1, Math.round(raw * rarity));
 }
 
-/** Lo que cuesta comprar la carta, en puntos. */
+/** Una cantidad de euros para enseñar al jugador: «28 €». */
+export const euros = (amount: number): string => `${amount} €`;
+
+/** Lo que cuesta comprar la carta, en euros. */
 export const buyPrice = (card: Card): number => tradeValue(card);
 
-/** Lo que se recibe por dar una copia de la carta, en puntos. Siempre menos que su valor. */
+/** Lo que se recibe por dar una copia de la carta, en euros. Siempre menos que su valor. */
 export const sellValue = (card: Card): number => Math.max(1, Math.floor(tradeValue(card) * TRADE_CONFIG.sellRate));
 
-/** Una oferta: la carta que quieres y qué das a cambio (número de Pokédex -> cuántas copias). */
+/** Número de Pokédex -> cuántas copias (de lo que se compra o de lo que se da). */
+export type Basket = Readonly<Record<string, number>>;
+
+/**
+ * Un cambio: qué compras y qué das a cambio. Se puede comprar más de una carta y más de una copia de cada una (`buy`); `buyId` es la forma antigua de
+ * comprar una sola copia de una carta y se sigue admitiendo.
+ */
 export interface TradeRequest {
-  readonly buyId: string;
-  readonly pay: Readonly<Record<string, number>>;
+  readonly buy?: Basket;
+  readonly buyId?: string;
+  readonly pay: Basket;
 }
 
-export type TradeError = 'UNKNOWN_CARD' | 'ENOUGH_COPIES' | 'BAD_PAYMENT' | 'NOT_ENOUGH_COPIES' | 'PAY_WITH_TARGET' | 'NOT_ENOUGH_VALUE' | 'OVERPAY' | 'BREAKS_DECK';
+/** Lo que se compra, como cesta: `buy` o, si no, la carta suelta de `buyId`. */
+export const basketOf = (request: Pick<TradeRequest, 'buy' | 'buyId'>): Basket => request.buy ?? (request.buyId === undefined ? {} : { [request.buyId]: 1 });
+
+export type TradeError = 'UNKNOWN_CARD' | 'EMPTY_BASKET' | 'ENOUGH_COPIES' | 'BAD_PAYMENT' | 'NOT_ENOUGH_COPIES' | 'PAY_WITH_TARGET' | 'NOT_ENOUGH_VALUE' | 'OVERPAY' | 'BREAKS_DECK';
+
+/** Una línea de la cesta: la carta y cuántas copias. */
+export interface BasketLine {
+  readonly card: Card;
+  readonly count: number;
+}
+
+/** Precio total de una cesta (las cartas que no existen no suman). */
+export function basketPrice(basket: Basket, catalog: readonly Card[]): number {
+  const byId = new Map(catalog.map((card) => [card.id, card]));
+  let total = 0;
+  for (const [id, count] of Object.entries(basket)) {
+    const card = byId.get(id);
+    if (card !== undefined && Number.isInteger(count) && count > 0) total += buyPrice(card) * count;
+  }
+  return total;
+}
 
 export type TradeCheck =
   | { readonly ok: true; readonly price: number; readonly offered: number; readonly owned: Readonly<Record<string, number>> }
   | { readonly ok: false; readonly error: TradeError; readonly message: string; readonly price: number | null; readonly offered: number };
 
 export type TradeResult =
-  | { readonly ok: true; readonly state: CollectionState; readonly bought: Card; readonly price: number; readonly offered: number }
+  | { readonly ok: true; readonly state: CollectionState; readonly bought: Card; readonly items: readonly BasketLine[]; readonly price: number; readonly offered: number }
   | { readonly ok: false; readonly error: TradeError; readonly message: string; readonly price: number | null; readonly offered: number };
 
-/** Cuántos puntos suman las cartas ofrecidas. Ignora lo que no existe o no es un número válido (la validación lo rechaza aparte). */
+/** Cuántos euros suman las cartas ofrecidas. Ignora lo que no existe o no es un número válido (la validación lo rechaza aparte). */
 export function offeredValue(pay: Readonly<Record<string, number>>, catalog: readonly Card[]): number {
   const byId = new Map(catalog.map((card) => [card.id, card]));
   let total = 0;
@@ -81,34 +125,46 @@ export function offeredValue(pay: Readonly<Record<string, number>>, catalog: rea
 }
 
 /**
- * Comprueba un cambio sin hacerlo. Reglas: la carta existe y no tienes ya el máximo de copias que admite la colección (`MAX_OWNED_COPIES`; el límite de 2 es
- * solo del mazo, así que se pueden comprar todas las copias que se quiera); lo ofrecido son copias
- * que tienes (no la propia carta que compras); suma al menos el precio; no sobra ninguna carta (si quitando una ya llegas, no se regala);
- * y después del cambio tienes cartas distintas de sobra para armar un mazo.
+ * Comprueba un cambio sin hacerlo. Reglas: todas las cartas de la compra existen y no pasan del máximo de copias que admite la colección (`MAX_OWNED_COPIES`; el
+ * límite de 2 es solo del mazo, así que se pueden comprar todas las copias que se quiera, y varias cartas y varias copias a la vez); lo ofrecido son copias que
+ * tienes (no cartas que estás comprando); suma al menos el precio total; no sobra ninguna carta (si quitando una ya llegas, no se regala: añade más cartas
+ * a la compra para aprovecharla); y después del cambio tienes cartas distintas de sobra para armar un mazo.
  */
 export function validateTrade(owned: Readonly<Record<string, number>>, catalog: readonly Card[], request: TradeRequest): TradeCheck {
   const byId = new Map(catalog.map((card) => [card.id, card]));
-  const target = byId.get(request.buyId);
-  if (target === undefined) return { ok: false, error: 'UNKNOWN_CARD', message: 'Esa carta no existe.', price: null, offered: 0 };
-  const price = buyPrice(target);
+  const basket = basketOf(request);
+  const lines: BasketLine[] = [];
+  for (const [id, count] of Object.entries(basket)) {
+    if (count === 0) continue;
+    const card = byId.get(id);
+    if (card === undefined) return { ok: false, error: 'UNKNOWN_CARD', message: t('Esa carta no existe.'), price: null, offered: 0 };
+    if (!Number.isInteger(count) || count < 0) return { ok: false, error: 'BAD_PAYMENT', message: t('La compra no es válida.'), price: null, offered: 0 };
+    lines.push({ card, count });
+  }
+  if (lines.length === 0) return { ok: false, error: 'EMPTY_BASKET', message: t('Elige al menos una carta para comprar.'), price: null, offered: 0 };
+  const price = lines.reduce((total, line) => total + buyPrice(line.card) * line.count, 0);
+  const label = lines.length === 1 && lines[0].count === 1 ? lines[0].card.name : t('tu compra');
   const fail = (error: TradeError, message: string, offered: number): TradeCheck => ({ ok: false, error, message, price, offered });
 
-  const have = owned[target.id] ?? 0;
-  if (have >= MAX_OWNED_COPIES) return fail('ENOUGH_COPIES', `Ya tienes el máximo de copias de ${target.name} (${MAX_OWNED_COPIES}).`, 0);
+  for (const { card, count } of lines) {
+    const have = owned[card.id] ?? 0;
+    if (have >= MAX_OWNED_COPIES) return fail('ENOUGH_COPIES', t('Ya tienes el máximo de copias de {name} ({MAX_OWNED_COPIES}).', { name: card.name, MAX_OWNED_COPIES: MAX_OWNED_COPIES }), 0);
+    if (have + count > MAX_OWNED_COPIES) return fail('ENOUGH_COPIES', t('Solo te caben {v1} copias más de {name} (máximo {MAX_OWNED_COPIES}).', { v1: MAX_OWNED_COPIES - have, name: card.name, MAX_OWNED_COPIES: MAX_OWNED_COPIES }), 0);
+  }
 
   const pay: [Card, number][] = [];
   for (const [id, count] of Object.entries(request.pay)) {
     if (count === 0) continue;
     const card = byId.get(id);
-    if (card === undefined || !Number.isInteger(count) || count < 0) return fail('BAD_PAYMENT', 'La oferta no es válida.', 0);
-    if (id === target.id) return fail('PAY_WITH_TARGET', `No puedes pagar ${target.name} con ${target.name}.`, 0);
-    if (count > (owned[id] ?? 0)) return fail('NOT_ENOUGH_COPIES', `No tienes ${count} copias de ${card.name}.`, 0);
+    if (card === undefined || !Number.isInteger(count) || count < 0) return fail('BAD_PAYMENT', t('La oferta no es válida.'), 0);
+    if ((basket[id] ?? 0) > 0) return fail('PAY_WITH_TARGET', t('No puedes pagar {name} con {name}.', { name: card.name }), 0);
+    if (count > (owned[id] ?? 0)) return fail('NOT_ENOUGH_COPIES', t('No tienes {count} copias de {name}.', { count: count, name: card.name }), 0);
     pay.push([card, count]);
   }
   const offered = pay.reduce((total, [card, count]) => total + sellValue(card) * count, 0);
-  if (offered < price) return fail('NOT_ENOUGH_VALUE', pay.length === 0 ? `Ofrece cartas a cambio: ${target.name} cuesta ${price} puntos.` : `Te faltan ${price - offered} puntos: ofreces ${offered} y ${target.name} cuesta ${price}.`, offered);
+  if (offered < price) return fail('NOT_ENOUGH_VALUE', pay.length === 0 ? t('Ofrece cartas a cambio: {label} cuesta {v2}.', { label: label, v2: euros(price) }) : t('Te faltan {v1}: ofreces {v2} y {label} cuesta {v4}.', { v1: euros(price - offered), v2: euros(offered), label: label, v4: euros(price) }), offered);
   for (const [card] of pay) {
-    if (offered - sellValue(card) >= price) return fail('OVERPAY', `Te sobra ${card.name}: sin esa carta ya llegas al precio. Quítala del cambio.`, offered);
+    if (offered - sellValue(card) >= price) return fail('OVERPAY', t('Te sobra {name}: sin esa carta ya llegas al precio. Quítala del cambio o añade más cartas a la compra.', { name: card.name }), offered);
   }
 
   const next: Record<string, number> = { ...owned };
@@ -117,17 +173,20 @@ export function validateTrade(owned: Readonly<Record<string, number>>, catalog: 
     if (left > 0) next[card.id] = left;
     else delete next[card.id];
   }
-  next[target.id] = have + 1;
-  if (!canFieldDeck(next, catalog)) return fail('BREAKS_DECK', 'Con ese cambio te quedarías sin cartas distintas para armar un mazo (7 de coste 1, 5 de coste 2 y 3 de coste 3).', offered);
+  for (const { card, count } of lines) next[card.id] = (owned[card.id] ?? 0) + count;
+  if (!canFieldDeck(next, catalog)) return fail('BREAKS_DECK', t('Con ese cambio te quedarías sin cartas distintas para armar un mazo (7 de coste 1, 5 de coste 2 y 3 de coste 3).'), offered);
   return { ok: true, price, offered, owned: next };
 }
 
-/** Hace el cambio: devuelve la colección con las cartas ofrecidas quitadas y la comprada añadida, o por qué no se puede. No toca el estado original. */
+/** Hace el cambio: devuelve la colección con las cartas ofrecidas quitadas y las compradas añadidas, o por qué no se puede. No toca el estado original. */
 export function tradeCards(state: CollectionState, catalog: readonly Card[], request: TradeRequest): TradeResult {
   const check = validateTrade(state.owned, catalog, request);
   if (!check.ok) return check;
-  const bought = catalog.find((card) => card.id === request.buyId) as Card;
-  return { ok: true, state: { ...state, owned: check.owned }, bought, price: check.price, offered: check.offered };
+  const byId = new Map(catalog.map((card) => [card.id, card]));
+  const items: BasketLine[] = Object.entries(basketOf(request))
+    .filter(([, count]) => count > 0)
+    .map(([id, count]) => ({ card: byId.get(id) as Card, count }));
+  return { ok: true, state: { ...state, owned: check.owned }, bought: items[0].card, items, price: check.price, offered: check.offered };
 }
 
 /**
@@ -159,11 +218,11 @@ const TOLERANCE_RATIO = 0.5;
 /** Cuánto "duele" dar una copia según su clase (ver `sellClass`): sobrante, normal, rompe una pareja que evoluciona, está en tu mazo. */
 const PAIN = [0, 1, 4, 20] as const;
 
-function sellableUnits(owned: Readonly<Record<string, number>>, catalog: readonly Card[], buyId: string, reserved: Readonly<Record<string, number>>): Unit[] {
+function sellableUnits(owned: Readonly<Record<string, number>>, catalog: readonly Card[], buying: Basket, reserved: Readonly<Record<string, number>>): Unit[] {
   const units: Unit[] = [];
   for (const card of catalog) {
     const have = owned[card.id] ?? 0;
-    if (card.id === buyId || have === 0) continue;
+    if ((buying[card.id] ?? 0) > 0 || have === 0) continue;
     for (let sold = 0; sold < have; sold++) units.push({ card, klass: sellClass(card, have, sold, reserved[card.id] ?? 0), sell: sellValue(card), index: sold });
   }
   return units;
@@ -220,10 +279,11 @@ function prune(pay: Record<string, number>, offered: number, price: number, cata
 }
 
 /** Respaldo: el pago de siempre (primero lo que menos duele y, dentro de eso, lo más caro), comprobando en cada paso que queda un mazo posible. */
-function greedyPayment(owned: Readonly<Record<string, number>>, catalog: readonly Card[], buyId: string, price: number, units: readonly Unit[]): Record<string, number> | null {
+function greedyPayment(owned: Readonly<Record<string, number>>, catalog: readonly Card[], buying: Basket, price: number, units: readonly Unit[]): Record<string, number> | null {
   const sorted = [...units].sort((a, b) => a.klass - b.klass || b.sell - a.sell || a.card.id.localeCompare(b.card.id, 'en', { numeric: true }) || a.index - b.index);
   const pay: Record<string, number> = {};
-  const next: Record<string, number> = { ...owned, [buyId]: (owned[buyId] ?? 0) + 1 };
+  const next: Record<string, number> = { ...owned };
+  for (const [id, count] of Object.entries(buying)) next[id] = (owned[id] ?? 0) + count;
   let offered = 0;
   for (const unit of sorted) {
     if (offered >= price) break;
@@ -241,15 +301,23 @@ function greedyPayment(owned: Readonly<Record<string, number>>, catalog: readonl
 }
 
 /**
- * Propone qué dar por `buyId`: la combinación que se pasa lo menos posible del precio (así no regalas valor) y, a igualdad, la que menos duele: primero las copias
+ * Propone qué dar por una compra (`buy`: una carta suelta por su número de Pokédex, o una cesta con varias cartas y copias): la combinación que se pasa lo menos posible
+ * del precio total (así no regalas valor) y, a igualdad, la que menos duele: primero las copias
  * sobrantes (las que pasan de las 2 que caben en un mazo), después el resto, luego romper una pareja que evoluciona y, por último, las que usa tu mazo guardado
  * (`reserved`: número de Pokédex -> copias en el mazo). Respeta poder armar un mazo. Devuelve null si con todo lo que tienes no llega.
  */
-export function suggestPayment(owned: Readonly<Record<string, number>>, catalog: readonly Card[], buyId: string, reserved: Readonly<Record<string, number>> = {}): Record<string, number> | null {
-  const target = catalog.find((card) => card.id === buyId);
-  if (target === undefined || (owned[buyId] ?? 0) >= MAX_OWNED_COPIES) return null;
-  const price = buyPrice(target);
-  const units = sellableUnits(owned, catalog, buyId, reserved);
+export function suggestPayment(owned: Readonly<Record<string, number>>, catalog: readonly Card[], buy: string | Basket, reserved: Readonly<Record<string, number>> = {}): Record<string, number> | null {
+  const basket: Basket = typeof buy === 'string' ? { [buy]: 1 } : buy;
+  const known = new Set(catalog.map((card) => card.id));
+  let bought = 0;
+  for (const [id, count] of Object.entries(basket)) {
+    if (count === 0) continue;
+    if (!known.has(id) || !Number.isInteger(count) || count < 0 || (owned[id] ?? 0) + count > MAX_OWNED_COPIES) return null;
+    bought += count;
+  }
+  if (bought === 0) return null;
+  const price = basketPrice(basket, catalog);
+  const units = sellableUnits(owned, catalog, basket, reserved);
   /** Cuánto se tolera pasarse del precio para no tocar lo que más duele (ver `TOLERANCE_RATIO`). */
   const tolerance = Math.max(2, Math.ceil(price * TOLERANCE_RATIO));
   for (let maxClass = 0; maxClass <= 3; maxClass++) {
@@ -258,12 +326,13 @@ export function suggestPayment(owned: Readonly<Record<string, number>>, catalog:
     if (maxClass < 3 && chosen.reduce((sum, unit) => sum + unit.sell, 0) - price > tolerance) continue;
     const pay: Record<string, number> = {};
     for (const unit of chosen) pay[unit.card.id] = (pay[unit.card.id] ?? 0) + 1;
-    const after: Record<string, number> = { ...owned, [buyId]: (owned[buyId] ?? 0) + 1 };
+    const after: Record<string, number> = { ...owned };
+    for (const [id, count] of Object.entries(basket)) if (count > 0) after[id] = (owned[id] ?? 0) + count;
     for (const [id, count] of Object.entries(pay)) {
       after[id] -= count;
       if (after[id] <= 0) delete after[id];
     }
     if (canFieldDeck(after, catalog)) return prune(pay, chosen.reduce((sum, unit) => sum + unit.sell, 0), price, catalog);
   }
-  return greedyPayment(owned, catalog, buyId, price, units);
+  return greedyPayment(owned, catalog, basket, price, units);
 }

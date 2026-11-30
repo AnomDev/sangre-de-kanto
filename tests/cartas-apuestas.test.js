@@ -310,7 +310,7 @@ test('crear sala con nombre y apuesta lo escribe en la sala reservada', async ()
 test('las escrituras de la apuesta: colección en juego, lobby público, elección y abandono', () => {
   const cards = { hand: [], deck: [] };
   const plain = updates.hostStartUpdate('KNT42', HOST, cards);
-  assert.deepEqual(Object.keys(plain), ['rooms/KNT42/privateHands/' + HOST], 'sin apuesta ni lobby escribe lo mismo que antes');
+  assert.deepEqual(Object.keys(plain), ['hands/KNT42/' + HOST], 'sin apuesta ni lobby escribe solo su mano');
   const full = updates.hostStartUpdate('KNT42', HOST, cards, { stake: { 13: 3 }, lobby: { name: 'x' } });
   assert.deepEqual(full[`rooms/KNT42/stakes/${HOST}`], { 13: 3 });
   assert.deepEqual(full['lobby/KNT42'], { name: 'x' });
@@ -331,7 +331,8 @@ test('reglas de Firebase: el lobby se puede listar, las salas siguen sin poder l
   assert.equal(rules.rules['.write'], false);
   assert.equal(lobbyRules['.read'], 'auth != null', 'la lista de salas abiertas la ve quien haya iniciado sesión');
   assert.equal(rules.rules.rooms['.read'], undefined, 'pero rooms sigue sin listarse');
-  assert.equal(lobbyRules.$code['.write'], 'auth != null');
+  assert.match(lobbyRules.$code['.write'], /^auth != null && /, 'el lobby lo escribe quien tiene la sala, no cualquiera con sesión');
+  assert.match(lobbyRules.$code['.write'], /hostId.*guestId/, 'el anfitrión (al abrir y cerrar) o el invitado (al entrar)');
   assert.equal(lobbyRules.$code.$other['.validate'], false, 'sin campos desconocidos en el lobby');
   for (const field of ['name', 'hostId', 'bet', 'at']) assert.ok(lobbyRules.$code['.validate'].includes(`'${field}'`), `el lobby exige ${field}`);
   const allowedBets = source => [...source.matchAll(/=== (\d+)/g)].map(match => Number(match[1])).sort((a, b) => a - b);

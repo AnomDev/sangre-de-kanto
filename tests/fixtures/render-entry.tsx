@@ -1,5 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
-import { StatsPanel } from '../../src/components/StatsPanel.tsx';
+import { StatsPanel, bestStreakHint, currentStreakHint } from '../../src/components/StatsPanel.tsx';
+import { Splash, SPLASH_LEAVE_MS, SPLASH_SLOGAN } from '../../src/components/Splash.tsx';
 import { Board } from '../../src/components/Board.tsx';
 import { Hand } from '../../src/components/Hand.tsx';
 import { CardImage } from '../../src/components/cardArt.tsx';
@@ -10,12 +11,21 @@ import { EndSummary } from '../../src/components/EndSummary.tsx';
 import { DeckBuilder } from '../../src/components/DeckBuilder.tsx';
 import { Shop } from '../../src/components/Shop.tsx';
 import { Lobby, OpenRooms } from '../../src/online/Lobby.tsx';
+import { EmoteBar } from '../../src/online/EmoteBar.tsx';
+import { EMOTES, emoteById } from '../../src/online/emotes.ts';
 import { BetPanel } from '../../src/components/BetPanel.tsx';
 import { Account } from '../../src/components/Account.tsx';
+import { Settings } from '../../src/components/Settings.tsx';
+export { setLanguage, getLanguage } from '../../src/i18n/index.ts';
 import { createGame, createMatch, getWinner, pass, playCard, scoreBoard } from '../../src/game/gameEngine.ts';
 import type { Card, GameState } from '../../src/game/types.ts';
 
+export { bestStreakHint, currentStreakHint, SPLASH_LEAVE_MS, SPLASH_SLOGAN };
+
 const noop = (): void => undefined;
+
+/** La pantalla de bienvenida tal y como sale al abrir el juego. */
+export const splashView = (): string => renderToStaticMarkup(<Splash onDone={noop} />);
 
 function duelOf(game: GameState, humanTurn: boolean) {
   return {
@@ -56,6 +66,17 @@ export const openRoomsView = (rooms: unknown, available: boolean, listError: str
 
 export const betPanelView = (props: unknown): string => renderToStaticMarkup(<BetPanel {...(props as never)} />);
 
+/** La barra de mensajes rápidos con lo que el rival acaba de decir (id de emote o null), lo que yo envié y si hay espera o fallo. */
+export const emoteBarView = (incomingId: string | null, sentId: string | null, flags: { readonly cooling?: boolean; readonly failed?: boolean } = {}): string =>
+  renderToStaticMarkup(
+    <EmoteBar
+      rivalName="Ash"
+      channel={{ incoming: incomingId === null ? null : emoteById(incomingId), sent: sentId === null ? null : emoteById(sentId), cooling: flags.cooling === true, failed: flags.failed === true, send: noop }}
+    />,
+  );
+
+export const emoteCount = (): number => EMOTES.length;
+
 export const accountView = (props: unknown): string => renderToStaticMarkup(<Account {...(props as never)} />);
 
 export const menuAccount = (props: unknown): string => renderToStaticMarkup(<MainMenu {...(props as never)} />);
@@ -68,7 +89,7 @@ export function onlineScreen(kind: 'myTurn' | 'rivalTurn' | 'finished'): string 
   if (kind === 'finished') game = pass(pass(game).state).state;
   return renderToStaticMarkup(
     <LabelsContext.Provider value={ONLINE_LABELS}>
-      <DuelScreen duel={duelOf(game, kind === 'myTurn')} onRestart={noop} summaryRestartLabel="Volver al lobby" />
+      <DuelScreen duel={duelOf(game, kind === 'myTurn')} onRestart={noop} summaryRestartLabel={ONLINE_LABELS.finishedAction} />
     </LabelsContext.Provider>,
   );
 }
@@ -81,8 +102,8 @@ export const summaryWith = (reward: unknown): string => {
 export const menuWithProgress = (owned: number, total: number): string =>
   renderToStaticMarkup(<MainMenu hasCollection onlineConfigured deckIsCustom={false} collectionProgress={{ owned, total }} onPlayAi={noop} onPlayOnline={noop} onOpenDeckBuilder={noop} />);
 
-export const shopView = (catalog: unknown, owned: unknown, deck: unknown, target: string | null, pay: unknown): string =>
-  renderToStaticMarkup(<Shop collection={catalog as never} owned={owned as never} deck={deck as never} onTrade={noop as never} onClose={noop} initialTarget={target} initialPay={pay as never} />);
+export const shopView = (catalog: unknown, owned: unknown, deck: unknown, target: string | null, pay: unknown, basket?: unknown): string =>
+  renderToStaticMarkup(<Shop collection={catalog as never} owned={owned as never} deck={deck as never} onTrade={noop as never} onClose={noop} initialTarget={target} initialPay={pay as never} {...(basket === undefined ? {} : { initialBasket: basket as never })} />);
 
 export const menuWithShop = (): string =>
   renderToStaticMarkup(<MainMenu hasCollection onlineConfigured deckIsCustom={false} onPlayAi={noop} onPlayOnline={noop} onOpenDeckBuilder={noop} onOpenShop={noop} />);
@@ -94,7 +115,7 @@ export const onlineSummary = (): string => {
   const game = pass(pass(createMatch()).state).state;
   return renderToStaticMarkup(
     <LabelsContext.Provider value={ONLINE_LABELS}>
-      <EndSummary score={scoreBoard(game.board)} winner="draw" onRestart={noop} onClose={noop} restartLabel="Volver al lobby" />
+      <EndSummary score={scoreBoard(game.board)} winner="draw" onRestart={noop} onClose={noop} restartLabel={ONLINE_LABELS.finishedAction} />
     </LabelsContext.Provider>,
   );
 };
@@ -129,3 +150,5 @@ export const summaryFor = (winner: 'P1' | 'AI' | 'draw'): string => {
 
 export const statsView = (stats: unknown, owned: unknown, catalog: unknown): string =>
   renderToStaticMarkup(<StatsPanel stats={stats as never} owned={owned as never} catalog={catalog as never} />);
+
+export const settingsView = (): string => renderToStaticMarkup(<Settings onClose={noop} />);

@@ -1,6 +1,7 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
 import { DuelScreen } from './components/DuelScreen.tsx';
 import { MainMenu } from './components/MainMenu.tsx';
+import { Splash } from './components/Splash.tsx';
 import { createMatch } from './game/gameEngine.ts';
 import { DECK_COMPOSITION, buildPokemonDeck } from './game/pokemonCards.ts';
 import { aiMistakeRate, aiPool } from './game/drops.ts';
@@ -9,7 +10,7 @@ import type { PlayerStats } from './game/stats.ts';
 import type { ClaimRequest, Reward } from './game/collection.ts';
 import { embeddedPokedex } from './game/embeddedPokedex.ts';
 import { setEvolutionCatalog } from './game/evolution.ts';
-import { clearSavedDeck, isDeckComplete, loadSavedDeck, materializeDeck, saveDeck } from './game/deckbuilder.ts';
+import { clearSavedDeck, isDeckComplete, loadSavedDeck, materializeDeck } from './game/deckbuilder.ts';
 import type { DeckSelection } from './game/deckbuilder.ts';
 import type { Card } from './game/types.ts';
 import { useAuth } from './hooks/useAuth.ts';
@@ -18,7 +19,10 @@ import { useDropReward } from './hooks/useDropReward.ts';
 import { useDuel } from './hooks/useDuel.ts';
 import { usePolicyBlock } from './hooks/usePolicyBlock.ts';
 import { isOnlineAvailable } from './online/availability.ts';
-
+import { playSfx } from './audio/sfx.ts';
+import { useAppAudio } from './audio/useAppAudio.ts';
+import { t } from './i18n/index.ts';
+import { useLanguage } from './i18n/useLanguage.ts';
 
 /** Las pantallas que no hacen falta para jugar contra la IA se descargan al abrirlas: el arranque se queda en lo mínimo. */
 const Account = lazy(() => import('./components/Account.tsx').then((module) => ({ default: module.Account })));
@@ -29,7 +33,7 @@ const OnlineGame = lazy(() => import('./online/OnlineGame.tsx').then((module) =>
 function ScreenLoading() {
   return (
     <main className="app-root app-bg flex w-full items-center justify-center text-slate-300">
-      <p data-screen-loading role="status" className="animate-pulse text-sm">Cargando…</p>
+      <p data-screen-loading role="status" className="animate-pulse text-sm">{t('Cargando…')}</p>
     </main>
   );
 }
@@ -79,11 +83,11 @@ function Duel({ collection, playerCards, distinct, claim, policyBlocked, myDeck,
   const notices = (
     <>
       {policyBlocked && collection !== null && (
-        <p data-policy-blocked className="w-full max-w-[860px] shrink-0 rounded-lg border border-amber-400/60 bg-amber-950/40 px-3 py-1 text-xs text-amber-200">
-          El navegador está bloqueando las imágenes: la política de seguridad (CSP) del servidor que sirve el juego no permite cargarlas desde raw.githubusercontent.com.
+        <p data-policy-blocked className="w-full max-w-[var(--game-w)] shrink-0 rounded-lg border border-amber-400/60 bg-amber-950/40 px-3 py-1 text-xs text-amber-200">
+          {t('El navegador está bloqueando las imágenes porque el servidor de Sancho es una versión anterior. Apágalo y vuelve a abrirlo (Iniciar-Sancho) para verlas.')}
         </p>
       )}
-      {collection === null && <p data-basic-deck className="w-full max-w-[860px] shrink-0 truncate text-xs text-amber-300">Mazo básico sin conexión a PokéAPI. Recarga la página para intentar descargar la Pokédex.</p>}
+      {collection === null && <p data-basic-deck className="w-full max-w-[var(--game-w)] shrink-0 truncate text-xs text-amber-300">{t('Mazo básico sin conexión a PokéAPI. Recarga la página para intentar descargar la Pokédex.')}</p>}
     </>
   );
 
@@ -102,15 +106,26 @@ function dropOldPokedexCache(): void {
 }
 
 export default function App() {
+  const language = useLanguage();
+  useEffect(() => {
+    document.documentElement.lang = language;
+  }, [language]);
   const policyBlocked = usePolicyBlock();
+  useAppAudio();
   const auth = useAuth();
   const [account, setAccount] = useState<{ readonly open: boolean; readonly reason: string | null; readonly next: Screen; readonly profile?: AccountProfile }>({ open: false, reason: null, next: 'menu' });
   const pokedex = useMemo(() => embeddedPokedex(), []);
+  const [splash, setSplash] = useState(true);
+  const endSplash = useCallback(() => {
+    setSplash(false);
+    playSfx('start');
+  }, []);
   useEffect(dropOldPokedexCache, []);
+  if (splash) return <Splash onDone={endSplash} />;
   if (auth.status === 'loading') {
     return (
       <main className="app-root app-bg flex w-full items-center justify-center text-slate-300">
-        <p role="status" className="animate-pulse text-sm">Conectando con tu cuenta…</p>
+        <p role="status" className="animate-pulse text-sm">{t('Conectando con tu cuenta…')}</p>
       </main>
     );
   }
@@ -172,22 +187,31 @@ interface GameProps {
 function Game({ collection, policyBlocked, uid, email, accountsAvailable, startScreen, onOpenAccount }: GameProps) {
   setEvolutionCatalog(collection);
   const coll = useCollection(collection, uid);
-  const [savedDeck, setMyDeck] = useState<DeckSelection | null>(() => (collection === null ? null : loadSavedDeck(collection)));
+  const savedDeck: DeckSelection | null = coll.state.deck ?? null;
   const myDeck = useMemo(() => (savedDeck !== null && collection !== null && isDeckComplete(savedDeck, collection, coll.state.owned) ? savedDeck : null), [savedDeck, collection, coll.state.owned]);
+  const { status: collStatus, setDeck: storeDeck } = coll;
+  const owned = coll.state.owned;
+  useEffect(() => {
+    // el mazo de antes se guardaba solo en este navegador: la primera vez que se abre con la colección lista pasa a la cuenta
+    if (collection === null || collStatus !== 'ready' || savedDeck !== null) return;
+    const legacy = loadSavedDeck(collection, undefined, owned);
+    if (legacy !== null) storeDeck(legacy);
+    clearSavedDeck();
+  }, [collection, collStatus, savedDeck, owned, storeDeck]);
   const [building, setBuilding] = useState(false);
   const [round, setRound] = useState(0);
   const [screen, setScreen] = useState<Screen>(startScreen === 'online' && uid === null ? 'menu' : startScreen);
   const openDeckBuilder = collection === null ? undefined : () => setBuilding(true);
   const toMenu = useCallback(() => setScreen('menu'), []);
   const playOnline = (): void => {
-    if (accountsAvailable && uid === null) onOpenAccount('online', 'Para jugar online necesitas una cuenta: así tu colección y tus apuestas quedan ligadas a ti.');
+    if (accountsAvailable && uid === null) onOpenAccount('online', t('Para jugar online necesitas una cuenta: así tu colección y tus apuestas quedan ligadas a ti.'));
     else setScreen('online');
   };
 
   if (coll.status === 'loading') {
     return (
       <main className="app-root app-bg flex w-full items-center justify-center text-slate-300">
-        <p data-collection-loading role="status" className="animate-pulse text-sm">Cargando tu colección…</p>
+        <p data-collection-loading role="status" className="animate-pulse text-sm">{t('Cargando tu colección…')}</p>
       </main>
     );
   }
@@ -202,13 +226,12 @@ function Game({ collection, policyBlocked, uid, email, accountsAvailable, startS
         onClose={() => setBuilding(false)}
         onRandom={() => {
           clearSavedDeck();
-          setMyDeck(null);
+          storeDeck(null);
           setBuilding(false);
           setRound((value) => value + 1);
         }}
         onPlay={(selection) => {
-          saveDeck(selection, collection, undefined, coll.state.owned);
-          setMyDeck(selection);
+          if (isDeckComplete(selection, collection, coll.state.owned)) storeDeck(selection);
           setBuilding(false);
           setRound((value) => value + 1);
         }}

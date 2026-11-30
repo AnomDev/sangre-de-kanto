@@ -9,14 +9,14 @@ El motor (`src/game/`) es TypeScript puro: no importa React ni el DOM y se ejecu
 ## Comandos
 
 ```powershell
-npm ci                # dependencias
-npm run typecheck     # tsc en modo estricto
-npm run build         # genera dist/ (rutas relativas)
+npm.cmd ci                # dependencias
+npm.cmd run typecheck     # tsc en modo estricto
+npm.cmd run build         # genera dist/ (base /cartas/)
 ```
 
-Pruebas: `npm test` (equivale a `node --test "tests/*.test.js"`).
+Pruebas, desde la raíz: `node --test tests/cartas*.test.js`.
 
-**Prueba en un navegador real** (no forma parte de las anteriores: necesita Playwright y su Chromium: `npm i -D playwright && npx playwright install chromium`): `npm run test:navegador` (equivale a `node tests/cartas-navegador.cjs`). Compila una copia con un Firebase **inventado** (nunca toca el tuyo), sirve la Pokédex desde el fixture y bloquea la red; recorre el menú, la pantalla de cuenta y sus errores, el constructor de mazos, la tienda, una partida entera contra la IA (elegir y soltar cartas, arrastrar, arrastre cortado, soltar fuera, premio y guardado) y un móvil. No puede probar el inicio de sesión ni las salas online reales (hacen falta Firebase de verdad y dos cuentas). Tarda unos 40 s y sale con código 1 si algo falla.
+**Prueba en un navegador real** (no forma parte de las anteriores: necesita Playwright y Chromium: `npm i -D playwright && npx playwright install chromium`): `node tests/cartas-navegador.cjs`. Compila una copia con un Firebase **inventado** (nunca toca el tuyo), sirve la Pokédex desde el fixture y bloquea la red; recorre la bienvenida (el lema al pie, que espera sin avanzar, y que entra con un clic, una tecla o un toque), el menú, la pantalla de cuenta y sus errores, el constructor de mazos, la tienda, una partida entera contra la IA (elegir y soltar cartas, arrastrar, arrastre cortado, soltar fuera, premio y guardado), el tamaño del tablero a 1280x800, 1920x1080 y 2560x1440 y un móvil. No puede probar el inicio de sesión ni las salas online reales (hacen falta Firebase de verdad y dos cuentas). Tarda unos 40 s y sale con código 1 si algo falla.
 
 **Ditto en un navegador real:** `node tests/cartas-ditto-navegador.cjs` (siembra una colección completa y un mazo con Ditto, reintenta partidas hasta que sale en la mano y prueba elegir carta, la vista previa, Escape, Cancelar, «Jugar como Ditto» y la transformación). Con `CARTAS_CAPTURAS=<carpeta>` guarda capturas.
 
@@ -62,7 +62,8 @@ Con la sesión iniciada, **Cuenta** enseña debajo de «Cerrar sesión» el pane
 
 | Sección | Qué enseña |
 |---|---|
-| Resultados | partidas jugadas, % de victorias, victorias, derrotas, empates, racha actual y mejor racha |
+| Resultados | partidas jugadas, % de victorias, victorias, derrotas y empates (con su % de las partidas) |
+| Rachas | **racha actual de victorias** y **mayor racha de victorias conseguida**, en dos tarjetas. Un empate no rompe la racha y una derrota la pone a cero; el récord nunca baja y avisa cuando la racha actual lo está igualando |
 | Partidas destacadas | victoria y derrota más abultadas, con marcador, diferencia y fecha (y si fue online) |
 | Tus cartas | Pokémon más utilizado (con su arte y su marco de rareza) y podio con los dos siguientes, cartas jugadas, Pokémon distintos y evoluciones |
 | Puntos | puntos a favor y en contra, con su media por partida |
@@ -76,7 +77,7 @@ Con la sesión iniciada, **Cuenta** enseña debajo de «Cerrar sesión» el pane
 - **Las cartas** se cuentan por número de Pokédex: la segunda copia de un mazo («25#2») suma a Pikachu, y Ditto transformado cuenta como Ditto.
 - **Empiezan de cero:** antes de esta versión no se guardaba nada, así que no se pueden recuperar las partidas anteriores.
 - **Sin cuenta** (invitado) las estadísticas también se guardan en el navegador junto con la colección, pero el panel solo se enseña con la sesión iniciada.
-- **Pruebas:** `cartas-estadisticas.test.js` (lógica, guardado, nube, apuestas y tamaño) y `cartas-estadisticas-render.test.js` (cada marcador y la pantalla Cuenta). El recorrido de navegador comprueba que una partida real queda anotada una sola vez.
+- **Pruebas:** `cartas-estadisticas.test.js` (lógica, guardado, nube, apuestas y tamaño) y `cartas-estadisticas-render.test.js` (cada marcador, las dos rachas —en curso, récord igualado, empate y derrota— y la pantalla Cuenta). El recorrido de navegador comprueba que una partida real queda anotada una sola vez.
 
 ## Coherencia de las evoluciones
 
@@ -196,11 +197,33 @@ Medido con mazos Pokémon y tipos: gana al ~89 % frente a un jugador aleatorio, 
 - **Mano emergente** (`Hand.tsx`): panel fijo en la parte baja, sobre el tablero. Con la mano abierta se ven todas las cartas; **elegir una oculta las demás**: queda sola en una tira horizontal (`HeldChip`) en un hueco reservado bajo el tablero (`--dock-h`), así que no tapa casillas, y pulsarla la suelta. Se **arrastra** una carta al tablero con ratón o dedo (`pointer events`): al soltarla en una casilla se llama al motor, que decide si es legal. Fuera de tu turno la mano se pliega en un botón. Con muchas cartas se solapan en abanico y la señalada sube.
 - **Diagrama del patrón:** cada carta de la mano y la carta elegida muestran una cuadrícula 5x5 con la propia carta (blanco) y las casillas que alcanza (verde), hacia la derecha (el rival). Solo se omite en cartas diminutas.
 - **Sin scroll:** el juego ocupa `100dvh`; el tablero se reparte el espacio libre y las casillas, las cartas y los marcadores escalan su contenido con *container queries* y ocultan los detalles que no les caben (el texto completo de la carta aparece en el panel de estado al señalarla).
-- **Pantalla completa:** `useFullscreen` + `FullscreenButton`. Suelto, pone la página a pantalla completa; incrustado en un marco (iframe) pone a pantalla completa el **marco** (el botón de la página que lo incrusta y el del juego comparten estado, y se detecta con `window.frameElement` sin usar `instanceof`, que falla entre documentos). La tecla `F` alterna y `Esc` sale (lo hace el navegador).
+- **Pantalla de bienvenida** (`components/Splash.tsx`): al abrir el juego sale primero un emblema con el título (sin frase descriptiva debajo, igual que el menú), un «Toca para entrar» que respira suavemente y, al pie de la pantalla, el lema **«AnomDev · From Segovia with ❤️ to the world»**. **No avanza sola**: se queda hasta que el jugador toca la pantalla (clic, toque o cualquier tecla; Mayús, Ctrl, Alt, Tab, F5 y similares no cuentan) y entonces hace un fundido de 0,35 s y da paso al menú. Detrás de ella ya se está resolviendo la sesión, así que no añade espera real. Entra con `click` y no con `pointerdown` a propósito: con un toque, el clic llega después de soltar el dedo y, si el menú ya estuviera montado, caería sobre uno de sus botones y entraría solo en una partida (el recorrido de navegador lo comprueba). El lema respeta la zona segura de los móviles (`safe-area-inset-bottom`). Pruebas: `cartas-splash.test.js` (contenido, lema exacto y anclado abajo, que no hay temporizador que la cierre sola y que `App` la monta antes que nada) y los pasos de bienvenida del recorrido de navegador (el lema al pie, que a los 4 s sigue ahí, que un clic y una tecla entran y que Mayús sola no). Los scripts de navegador (`cartas-navegador`, `cartas-capturas`, `cartas-ditto-navegador`) pasan la bienvenida pulsando una tecla.
+- **Tablero a pantalla grande y completa:** el ancho máximo de la mesa y de las barras que la acompañan es `--game-w` (`index.css`) = `max(860px, 150dvh)`: nunca baja de los 860 px de siempre y crece con el alto de la ventana, de modo que en una pantalla de 1920x1080 el tablero pasa de 860 a 1620 px (del 45 % al 84 % del ancho) y las casillas salen casi cuadradas (antes eran tiras de 135x265 px). En ventanas estrechas y en móvil no cambia nada (manda el 100 % del ancho). Lo usan `Board`, `Header`, `StatusBar`, `DuelScreen`, `EmoteBar` y los avisos; la mano emergente sigue en 860 px centrada porque sus cartas tienen un tamaño máximo.
+- **Pantalla completa:** `useFullscreen` + `FullscreenButton`. Pone la página a pantalla completa. La tecla `F` alterna y `Esc` sale (lo hace el navegador).
 - **Barras compactas:** cabecera y estado de altura fija (el tablero no salta entre estados), leyenda en un panel desplegable de dos columnas (colores y tipos) y tira de la carta elegida que se adapta a la altura. Con ventanas bajas (1920×1080 al 150 %, unos 1280×610) las casillas miden ~140×107 px.
 - **Tooltips:** `TooltipLayer` escucha `data-tip="card:<id>"` (carta de la mano o elegida) y `data-tip="cell:<fila>,<col>"` (carta del tablero) por delegación de eventos, con un pequeño retardo, también con el foco del teclado y sin interceptar el ratón; `CardTip` pinta la ficha (habilidad, tipo y desglose de poder). Se suspenden en el tablero mientras hay una carta elegida.
 - **Resumen de fin de partida** (`EndSummary.tsx`): diálogo modal con el desglose por fila.
-- **Política de seguridad (CSP):** Netlify y la mayoría de alojamientos estáticos no imponen ninguna. Si sirves el juego tras una política propia, `connect-src` debe permitir `https://identitytoolkit.googleapis.com`, `https://securetoken.googleapis.com` y los dominios de Firebase (`*.firebasedatabase.app` y `*.firebaseio.com`, https y wss); `script-src` y `frame-src`, esos mismos de Firebase (los usa su modo alternativo de long polling); e `img-src`, `https://raw.githubusercontent.com` (las ilustraciones). El juego ya no descarga nada de PokéAPI al arrancar, así que no hace falta permitirla.
+
+## Sonido
+
+Los gritos se reproducen con un `<audio>` y los efectos con Web Audio: no hay ficheros de sonido en el proyecto. Se desbloquea con el primer gesto del jugador (el «Toca para entrar» de la bienvenida), porque los navegadores no dejan sonar nada antes.
+
+- **Gritos de los Pokémon** (`cries.ts`): PokéAPI los publica en el campo `cries` de `/pokemon/{id}` (`legacy`, los de los juegos clásicos, y `latest`), y la dirección solo depende del número de Pokédex (`https://raw.githubusercontent.com/PokeAPI/cries/main/cries/pokemon/legacy/{id}.ogg`), así que no hace falta ninguna llamada extra. Se usa `legacy`, con `latest` de respaldo si falla. Se descargan por adelantado los de tu mano. Un Ditto transformado grita como el Pokémon que copia.
+- **Efectos** (`sfx.ts`): sintetizados con osciladores y ruido. Elegir carta, soltarla en el tablero (golpe), robar, pasar, subir o bajar poder, destruir una carta, **evolución** (arpegio ascendente y acorde), victoria, derrota, empate, premio y carta nueva, y un «clic» en cualquier botón.
+- **Sin música de fondo:** se probó un tema de combate generado por código y se quitó porque no sonaba musical. La pista de Rojo y Azul es de Nintendo y Game Freak y no se incluye.
+- **Silencio:** botón con el altavoz en la cabecera de la partida y en la esquina del menú, y tecla **M**. Se recuerda en `localStorage` (`sangre_de_kanto_sonido`). Con la pestaña oculta el audio se suspende.
+- **Dónde se dispara:** `useDuelAudio` (la pantalla `DuelScreen` la comparten la IA y el online) mira el contador de turnos y el último movimiento: el grito sale de la carta que hay en la casilla jugada, así que tras una evolución grita la forma nueva. `useAppAudio` desbloquea el audio y pone el «clic» y la tecla M.
+- **Pruebas:** `cartas-sonido.test.js` (notas, direcciones de los gritos, conexión con la pantalla y la CSP del servidor).
+
+## Idiomas (español e inglés)
+
+En el menú, el botón **Ajustes** abre un panel con el selector de **Idioma** (Español / English). Se recuerda en `localStorage` (`sangre_de_kanto_idioma`); la primera vez se usa el idioma del navegador (inglés si es inglés, español en cualquier otro caso). La interfaz se repinta al instante, sin recargar ni perder la sesión.
+
+- **Cómo funciona** (`src/i18n/`): `t('Texto en español', { hueco: valor })` devuelve el texto en el idioma activo. La clave es el propio texto en español, con los huecos entre llaves (`{n}`), y el inglés está en `en.ts` (`EN`). Si falta una traducción se ve el español. `useLanguage()` hace que `App` se repinte al cambiar; `joinList` («a, b y c» / «a, b and c») y `localeTag` (`es-ES` / `en-GB`, para fechas y números) adaptan lo que no es una simple traducción.
+- **Tablas a nivel de módulo** (etiquetas, nombres de habilidades y de tipos, mensajes de error por código...): sus valores son *getters* (`get campo() { return t('...'); }`), así que el texto se calcula al leerlo y no se queda congelado en el idioma con el que se cargó el módulo.
+- **No se traduce:** los nombres de los Pokémon (vienen de PokéAPI en inglés), el nombre del juego, las claves de datos ni los mensajes internos de desarrollo (validación del motor y de las cartas).
+- **Añadir un texto o un idioma:** escribe el texto con `t()` en el código y su traducción en `en.ts`. Para otro idioma, añádelo a `LANGUAGES` y crea su diccionario junto a `en.ts`.
+- **Pruebas:** `cartas-i18n.test.js` lee todo el código y exige que cada `t('...')` tenga traducción (y que no sobre ninguna), que los huecos coincidan, que no quede español en las traducciones, que el idioma se recuerde y se detecte, y que 20 pantallas renderizadas en inglés no tengan ni una palabra en español.
 
 ## Aspecto visual
 
@@ -217,7 +240,7 @@ Todo el aspecto vive en dos hojas: `index.css` (mesa, casillas, contenedores que
 - **Barra de estado:** late con un brillo azul solo en tu turno.
 - **Pantallas bajas** (móvil horizontal, `max-height: 520px`): cabecera y barra de estado compactas, sin subtítulo ni tachuelas de los marcadores, y la mano más baja. En móvil estrecho la cabecera se queda con el emblema.
 - **Tarjetas-botón en táctil** (`data-tile`): la regla de 44 px de zona táctil las aplastaba a 44 px de alto en la tienda; llevan `min-height: auto` (con `0` también se colapsan: su contenido es una caja con `aspect-ratio`). Lo cubre el recorrido de navegador.
-- **Ver el resultado con arte real:** `npm run capturas` (equivale a `node tests/cartas-capturas.cjs capturas`) genera capturas del menú, la partida, la mano (también con hover), el constructor, la tienda y el resumen en escritorio, móvil vertical y móvil horizontal. Descarga las ilustraciones que falten a la carpeta temporal del sistema (`arte-cartas`) y las reutiliza; sin conexión salen las iniciales. Filtros: `CARTAS_DISPOSITIVOS=escritorio,movil` y `CARTAS_PANTALLAS=01,09`.
+- **Ver el resultado con arte real:** `node tests/cartas-capturas.cjs <carpeta> [etiqueta]` genera capturas del menú, la partida, la mano (también con hover), el constructor, la tienda y el resumen en escritorio, móvil vertical y móvil horizontal. Sirve las ilustraciones desde `%LOCALAPPDATA%\\Temp\\arte-cartas` (se descargan una vez; sin ellas salen las iniciales). Filtros: `CARTAS_DISPOSITIVOS=escritorio,movil` y `CARTAS_PANTALLAS=01,09`.
 - Peso: la hoja de estilos pasa de 49 a 61 KB (13 KB comprimidos); el JavaScript de arranque casi no cambia.
 
 ## Móvil: visual y rendimiento
@@ -283,12 +306,14 @@ Todo lo ajustable está en ese objeto. Primero se elige el **coste** con `costWe
 
 ### Tienda de trueque (`game/trade.ts`, `TRADE_CONFIG`)
 
-Desde el menú, **Tienda de trueque** (`components/Shop.tsx`) cambia cartas repetidas por la que te falta. No hay dinero: eliges una carta, cuesta su **valor** en puntos y lo pagas con cartas tuyas, que valen un 80 % de su valor (`sellRate`). Siempre se pierde algo, así que dar vueltas no sirve para ganar valor.
+Desde el menú, **Tienda de trueque** (`components/Shop.tsx`) cambia cartas repetidas por las que te faltan. La moneda son los **euros (€)**, pero no hay dinero de verdad: eliges una o varias cartas, cuestan su **valor** y lo pagas con cartas tuyas, que valen un 80 % de su valor (`sellRate`). Siempre se pierde algo, así que dar vueltas no sirve para ganar valor.
 
-- **Valor de una carta** = base por coste (4 / 10 / 28) + 1 por punto de poder sobre lo normal de su coste + 2 si tiene habilidad, multiplicado por lo rara que es en los drops: `(1 / multiplicador)^rarityExponent` (con exponente 1 el precio es proporcional a lo que tardarías en sacarla, tope `maxRarityFactor` = 10). Ejemplos: Pidgey 3, Pikachu 4, Electabuzz 10, Charizard 27, Alakazam 31, Zapdos 93, Mew 193, Mewtwo 320. `cardValues` fija el valor de una carta a mano.
-- **Lo que se da** vale `floor(valor × 0,8)`, mínimo 1: un Machop da 4 y un Electabuzz cuesta 10 (unas 4 cartas baratas).
-- **Reglas** (`validateTrade`): se puede comprar cualquier copia, también la tercera y las siguientes (el límite de 2 es del mazo, no de la colección), salvo al llegar al tope técnico de 99; no se paga con la propia carta; no se ofrece más de lo que tienes ni cartas de más (si quitando una ya llegas al precio, se rechaza por sobrar); y **nunca te deja sin cartas para armar un mazo** (`canFieldDeck`).
-- **Sugerir pago** (`suggestPayment`): propone qué dar **pasándose lo menos posible del precio** (una mochila exacta: así no regalas valor; con la colección inicial Electabuzz sale por 10 puntos justos, no por el Magmar de 21) y, a igualdad, lo que menos duele: primero los **sobrantes** (copias por encima de 2), después el resto, luego romper una **pareja que evoluciona** y, por último, las cartas de tu mazo guardado. Si la única opción "sin dolor" se pasa más de la mitad del precio (por ejemplo, la única carta libre es de coste 3 y lo comprado cuesta 10), prefiere el pago ajustado aunque toque tu mazo, y la tienda avisa. En la lista, cada carta avisa si es sobrante, si rompe una pareja o si está en tu mazo.
+- **Compra múltiple (cesta).** Pulsar una carta del catálogo añade una copia a la compra (pulsarla otra vez, otra copia; en la cesta, − y + cambian las copias y − hasta 0 la quita). Se pueden comprar **varias cartas distintas y varias copias de la misma** en un solo cambio, y el pago se calcula sobre el **total**. Sirve para aprovechar una carta cara: con lo que da un Lapras (22 €) se compran varias cartas de 4 € en vez de regalar la diferencia. Si pagas de más, la tienda lo dice en amarillo («te sobran N €: añade otra carta a la compra»); no lo impide, porque a veces no hay forma de cuadrar exacto. Una carta que compras no se puede usar para pagar.
+- **Valor de una carta** = base por coste (4 / 10 / 28) + 1 € por punto de poder sobre lo normal de su coste + **1,5 € por casilla de influencia** sobre la normal de su coste (2 / 4 / 5 casillas; `areaStep`) + 2 € si tiene habilidad, multiplicado por lo rara que es en los drops: `(1 / multiplicador)^rarityExponent` (con exponente 1 el precio es proporcional a lo que tardarías en sacarla, tope `maxRarityFactor` = 10). Ejemplos: Pidgey 3, Pikachu 4, Electabuzz 9, Charizard 29, Alakazam 31, Zapdos 100, Mew 193, Mewtwo 320. `cardValues` fija el valor de una carta a mano: **Ditto vale 28 €** (antes 5): por un solo peón se convierte en cualquier carta del tablero, con su área y su habilidad, y la fórmula solo veía su poder 2.
+- **Por qué cuenta el área.** Medido con 200 000 partidas simuladas (IA contra IA, mazos aleatorios de las 151 cartas), el área de influencia pesa más de lo que se cobraba. En coste 1 es muy claro: con el mismo poder, una casilla de más sube la tasa de victoria unos 3 puntos porcentuales, más que un punto de poder (~2); en coste 2 las diferencias son pequeñas. Antes el área no contaba nada y, por ejemplo, Kakuna y Metapod (4 casillas por coste 1) valían lo mismo que un Squirtle. Con `areaStep` = 1,5 cambian 40 de las 151 cartas, la mayoría en 1-2 €. En coste 3 casi no hay diferencias medibles: esas cartas se juegan en ~3 % de las partidas en las que van en el mazo (hacen falta 3 peones), así que su precio sigue anclado a lo difícil que es sacarlas.
+- **Lo que se da** vale `floor(valor × 0,8)`, mínimo 1: un Machop da 4 y un Electabuzz cuesta 9 (unas 3 cartas baratas).
+- **Reglas** (`validateTrade`): se puede comprar cualquier copia, también la tercera y las siguientes (el límite de 2 es del mazo, no de la colección), salvo al llegar al tope técnico de 99 (también cuenta lo que ya llevas en la compra); no se paga con una carta que se compra; no se ofrece más de lo que tienes ni cartas de más (si quitando una ya llegas al precio total, se rechaza por sobrar); y **nunca te deja sin cartas para armar un mazo** (`canFieldDeck`). La petición es `{ buy: { id: copias }, pay: { id: copias } }`; la forma antigua `{ buyId, pay }` (una sola copia) sigue funcionando.
+- **Sugerir pago** (`suggestPayment`, acepta un id o una cesta): propone qué dar **pasándose lo menos posible del precio total** (una mochila exacta: así no regalas valor; con la colección inicial Electabuzz sale por 9 € justos) y, a igualdad, lo que menos duele: primero los **sobrantes** (copias por encima de 2), después el resto, luego romper una **pareja que evoluciona** y, por último, las cartas de tu mazo guardado. Si la única opción "sin dolor" se pasa más de la mitad del precio (por ejemplo, la única carta libre es de coste 3 y lo comprado cuesta 10), prefiere el pago ajustado aunque toque tu mazo, y la tienda avisa. En la lista, cada carta avisa si es sobrante, si rompe una pareja o si está en tu mazo.
 - Si das cartas de tu mazo guardado, la tienda avisa y el juego vuelve al mazo aleatorio hasta que lo rehagas en **Mi mazo**.
 - No hay límite de cambios al día: como cada cambio pierde valor, no hay nada que farmear. Ritmo medido (puntos que valen las copias sobrantes, mediana de 5 jugadores que solo ganan): 30 victorias ~3, 60 ~12 (una carta de coste 2), 100 ~40 (una de coste 3), 150 ~95, 250 ~310 (Mewtwo cuesta 320). Vendiendo también cartas que no sobran se llega antes, pero a costa de la colección.
 - Pruebas: `tests/cartas-trueque.test.js` (precios, reglas, sugerencia y una simulación de miles de cambios al azar que nunca crean valor ni dejan sin mazo) y `cartas-trueque-render.test.js` (pantalla).
@@ -329,13 +354,16 @@ src/components/BetPanel.tsx    panel donde el ganador elige las cartas y el perd
 src/online/syncCodec.ts        estado del motor <-> formato de Firebase, con validación estricta de lo que se lee
 src/online/matchView.ts        vista espejada del invitado, estado inicial y reconciliación de la mano propia
 src/online/matchUpdates.ts     rutas y escrituras multi-ruta (atómicas) de cada paso
+src/online/emotes.ts           lista cerrada de mensajes rápidos (emotes), lectura validada y filtro de lo que se enseña
+src/online/useEmotes.ts        hook de los mensajes rápidos: escucha al rival, envía los propios con enfriamiento
+src/online/EmoteBar.tsx        fila de la partida online: mensaje del rival a la izquierda y botón/panel de emotes a la derecha
 src/online/useOnlineDuel.ts    hook con la misma interfaz que useDuel (salvo restart): lee Firebase y publica jugadas
 src/online/Lobby.tsx           salas abiertas, crear sala (nombre, apuesta, pública o privada), unirse con código, copiar código, espera en tiempo real
 src/online/OnlineGame.tsx      lobby + partida, reanudación tras recargar, aviso de desconexión y vuelta al lobby
 src/components/DuelScreen.tsx  pantalla de partida compartida por el modo IA y el online
 src/components/MainMenu.tsx    menú inicial
 src/components/labels.ts       textos según el modo (Tú/IA o Tú/Rival, «Esperando jugada del rival...»)
-database.rules.json            reglas de Realtime Database (validación de estructura)
+database.rules.json            reglas de Realtime Database: estructura, sesión obligatoria y cada nodo escrito solo por quien le toca (ver «Qué hace el servidor»)
 ```
 
 ### Puesta en marcha
@@ -343,18 +371,17 @@ database.rules.json            reglas de Realtime Database (validación de estru
 1. En la [consola de Firebase](https://console.firebase.google.com) crea un proyecto, añade una app web y crea una **Realtime Database**.
 2. Copia `.env.example` como `.env` (junto al `package.json`) y pega los valores (`VITE_FIREBASE_API_KEY`, `..._DATABASE_URL`, `..._PROJECT_ID`, `..._APP_ID` y el resto). El `.env` está en `.gitignore`. Las variables se incorporan al compilar: tras cambiarlas, `npm run build`.
 3. En **Authentication > Método de acceso** activa **Correo electrónico/contraseña** (sin esto, crear cuenta e iniciar sesión fallan con «El inicio de sesión con correo no está activado en el proyecto de Firebase»). No hace falta añadir dominios autorizados: no se usan ventanas emergentes de Google.
-4. En Realtime Database > Reglas pega el contenido de `database.rules.json` y publícalas. **Hay que volver a publicarlas cada vez que cambie ese archivo**: la versión con cuentas añade `users` y exige haber iniciado sesión para todo lo demás, así que con las reglas antiguas la colección en la nube no se puede guardar y con las nuevas las versiones antiguas del juego (sin inicio de sesión) dejan de poder jugar online.
+4. En Realtime Database > Reglas pega el contenido de `database.rules.json` y publícalas (o `firebase deploy --only database`). **Hay que volver a publicarlas cada vez que cambie ese archivo**: la versión con cuentas añade `users` y exige haber iniciado sesión para todo lo demás, así que con las reglas antiguas la colección en la nube no se puede guardar y con las nuevas las versiones antiguas del juego (sin inicio de sesión) dejan de poder jugar online. **Las reglas y el juego compilado van juntos:** las manos privadas viven ahora en `hands/{código}/{playerId}` (antes, `rooms/{código}/privateHands`) y las reglas de cada nodo exigen ser jugador de la sala; publica las reglas y vuelve a compilar (`npm run build`) a la vez, y avisa a quien tenga el juego abierto de que recargue. Las salas que estuvieran abiertas con la versión anterior dejan de funcionar (son efímeras: basta con crear otra).
 5. Sin credenciales el menú indica «Multijugador no configurado», no hay cuentas y el lobby bloquea crear y unirse; el modo contra la IA sigue funcionando como invitado.
 
 Para probar con una sola persona hacen falta **dos cuentas en dos navegadores (o dos perfiles)**: la sesión se comparte entre pestañas del mismo navegador, y una cuenta no puede jugar contra sí misma (`OWN_ROOM`).
 
-**Compartirlo con una URL:** `npm run build` genera `dist/` con rutas relativas, que sirve cualquier alojamiento estático (Netlify, Cloudflare Pages, Firebase Hosting, GitHub Pages en un repositorio público...). Súbela tal cual y pasa la URL a tu rival: no necesita nada más que el navegador. Va con las credenciales de tu `.env` dentro. `dist/` no se versiona; con el `netlify.toml` incluido, Netlify lo compila solo en cada push (define las `VITE_FIREBASE_*` en su panel, porque el `.env` no se sube).
+**Compartirlo con una URL:** `npm run build` compila una versión con rutas relativas en `dist/` que sirve cualquier alojamiento estático (Netlify, Cloudflare Pages, Firebase Hosting, GitHub Pages en un repositorio público...). Súbela tal cual y pasa la URL a tu rival: no necesita nada más que el navegador. Va con las credenciales de tu `.env` dentro, igual que el `dist/`. Las carpetas `dist/` y `dist-web/` no se versionan.
 
 ### Si «Crear sala» no hace nada
 
-- **Aparece un aviso amarillo sobre la política de seguridad:** el servidor que sirve el juego bloquea las conexiones con Firebase (CSP). Permite los dominios indicados en «Política de seguridad (CSP)» y recarga la página.
-- **Tras 15 s sale «No se pudo conectar con Firebase»:** puede ser la URL de la base de datos o una red que bloquea la conexión. Para la URL: `VITE_FIREBASE_DATABASE_URL` debe ser la que muestra la consola en Realtime Database > Datos (con región: `https://<proyecto>-default-rtdb.<región>.firebasedatabase.app`); si la corriges en el `.env` hay que **volver a compilar** (`npm run build`; en Netlify, un nuevo despliegue): las variables se incorporan al compilar y el juego antiguo seguirá con la URL vieja.
-- **Redes de empresa, VPN y cortafuegos:** muchos proxies aceptan la conexión WebSocket y la dejan colgada sin responder, y Firebase tarda más de 15 s en rendirse. Por eso, antes de crear o unirse, el juego comprueba durante 4 s si el servidor de Firebase contesta por WebSocket (`probeWebSocket`) y, si no, fuerza el **long polling** del SDK (`forceLongPolling`), que va por HTTPS normal. No hay que hacer nada; se nota solo en que conectar tarda unos 5 s. Se verificó en Edge simulando un WebSocket colgado en los dos jugadores y con una política de seguridad real: la sala se crea en 5 s, el invitado entra y se juega un turno. **Ojo:** el modo alternativo carga scripts y un marco desde el dominio de Firebase, así que la política del servidor tiene que permitirlos (`script-src` y `frame-src`); con la política antigua (`script-src 'self'`) el navegador los bloqueaba en silencio y «Crear sala» agotaba los 15 s con ese mensaje. Si ves el mensaje de tiempo agotado, termina con `[conexión: …]` indicando qué modo se intentó.
+- **Tras 15 s sale «No se pudo conectar con Firebase»:** puede ser la URL de la base de datos o una red que bloquea la conexión. Para la URL: `VITE_FIREBASE_DATABASE_URL` debe ser la que muestra la consola en Realtime Database > Datos (con región: `https://<proyecto>-default-rtdb.<región>.firebasedatabase.app`); si la corriges en el `.env` hay que **volver a compilar** (`npm run build`): las variables se incorporan al compilar y el juego antiguo seguirá con la URL vieja.
+- **Redes de empresa, VPN y cortafuegos:** muchos proxies aceptan la conexión WebSocket y la dejan colgada sin responder, y Firebase tarda más de 15 s en rendirse. Por eso, antes de crear o unirse, el juego comprueba durante 4 s si el servidor de Firebase contesta por WebSocket (`probeWebSocket`) y, si no, fuerza el **long polling** del SDK (`forceLongPolling`), que va por HTTPS normal. No hay que hacer nada; se nota solo en que conectar tarda unos 5 s. Si ves el mensaje de tiempo agotado, termina con `[conexión: …]` indicando qué modo se intentó.
 - **«Multijugador no configurado»:** falta alguna credencial en el `.env` al compilar.
 
 ### Datos en Firebase
@@ -378,11 +405,13 @@ rooms/{código}
   gameState    { started: false } al crear; { started: true } cuando el invitado inicia la partida
   updatedAt    marca de tiempo del servidor
   publicState  tablero 3x5, turno, pases seguidos, estado, nº de cartas en mano y mazo de cada jugador y última jugada con sus efectos
-  privateHands/{playerId}   mano y mazo restante de ese jugador (cada cliente solo se suscribe al suyo)
   presence/{playerId}       { disconnected, at }; onDisconnect lo pone a true al cerrar la pestaña o perder la conexión
+  emotes/{playerId}         { id, at } último mensaje rápido de ese jugador (se sobrescribe: no crece); `id` es uno de la lista cerrada de `emotes.ts`, `at` la hora del servidor
   stakes/{playerId}         (solo con apuesta) colección que ese jugador pone en juego: número de Pokédex -> copias
   settlement                (solo con apuesta) { by, picks: {número de Pokédex: copias}, at } lo que eligió el ganador; se escribe una sola vez
   forfeit                   (solo si alguien abandona) playerId de quien pierde por abandono
+
+hands/{código}/{playerId}   mano y mazo restante de ese jugador. FUERA de la sala a propósito: la sala la lee cualquiera con sesión que conozca el código (hace falta para unirse), pero cada mano solo la lee su dueño
 ```
 
 Realtime Database no guarda `null`, arrays vacíos ni objetos vacíos: los campos opcionales se omiten, cada casilla lleva siempre su número de peones y las listas vacías desaparecen (al leer, «ausente» equivale a vacío). Todo lo que se lee se valida (`syncCodec.ts`): una carta, casilla o estado manipulado se rechaza en vez de romper la partida, y la ilustración se reconstruye desde el número de Pokédex (nunca se acepta una URL de la base de datos).
@@ -396,7 +425,7 @@ El modo multijugador y las apuestas exigen **iniciar sesión** (Firebase Authent
 - **Cada cuenta tiene su copia local aparte** (`sangre_de_kanto_coleccion_v1:{uid}`) para jugar sin conexión: dos cuentas en el mismo navegador no se mezclan. Sin conexión al abrir, se juega con esa copia y se guarda en la nube al volver (`online`). El menú muestra el estado: *Guardando… / Colección guardada en tu cuenta / Sin sincronizar*.
 - **Nunca se escribe en la nube sin haberla leído antes** (`CloudSync`): si al abrir falla la lectura por mala red, se puede jugar con la copia local pero no se sube nada, porque la colección local (quizá la inicial) pisaría la real de la cuenta. Al volver la conexión se lee primero y manda la nube (con un aviso de que lo conseguido sin conexión no se pudo guardar); solo si la cuenta estaba vacía se sube lo local. Hay un test que lo comprueba y otro que rompe a propósito esta regla para ver que salta.
 - **El id de jugador pasa a ser el de la cuenta** (`p` + uid en minúsculas): igual en todos los dispositivos, y nadie puede hacerse pasar por otro sin iniciar sesión con esa cuenta. Antes era un id por pestaña.
-- **Qué hace el servidor (reglas de `database.rules.json`):** solo tú lees y escribes `users/{tu uid}`; todo lo demás (`rooms`, `lobby`) exige estar identificado; y **no se puede apostar más copias de una carta de las que tienes guardadas en la nube** (`stakes` se compara con `users/{uid}/owned`). Por eso, antes de crear o entrar en una sala con apuesta se guarda lo pendiente y, si no se puede (sin conexión), se pide reintentar.
+- **Qué hace el servidor (reglas de `database.rules.json`):** solo tú lees y escribes `users/{tu uid}`; todo lo demás exige estar identificado; y **no se puede apostar más copias de una carta de las que tienes guardadas en la nube** (`stakes` se compara con `users/{uid}/owned`). Por eso, antes de crear o entrar en una sala con apuesta se guarda lo pendiente y, si no se puede (sin conexión), se pide reintentar. El detalle de quién puede escribir cada nodo de una sala está en «Qué hace el servidor en las salas».
 - **Arquitectura:** `online/auth.ts` (Firebase Auth sin ventanas emergentes ni marcos: `initializeAuth` sin «resolver», así la política del servidor no necesita scripts de Google), `hooks/useAuth.ts`, `components/Account.tsx`, `game/cloudCollection.ts` (formato: `owned/{n}` estructurado y `meta` como texto JSON; lectura validada; qué colección manda al conectar), `game/cloudSync.ts` (la sincronización, sin React, con la nube inyectada: se prueba entera con una nube simulada) y `online/cloudStore.ts` (las tres llamadas a Firebase).
 - **Realtime Database devuelve como array** cualquier objeto con claves numéricas si más de la mitad de los huecos entre 0 y la clave mayor están ocupados (`game/wire.ts`, `asRecord`). Una colección con muchas cartas (ids de Pokédex) llega así, y leerla como objeto la daría por «vacía» y la sobrescribiría con la inicial: está probado con una nube simulada que reproduce esa conversión. Lo mismo aplica a lo apostado (`stakes`).
 - **Contraseña olvidada:** el enlace «He olvidado mi contraseña» envía el correo de restablecimiento de Firebase.
@@ -404,7 +433,6 @@ El modo multijugador y las apuestas exigen **iniciar sesión** (Firebase Authent
 
 **Avisos de la cuenta que apuntan a la configuración de Firebase** (no son fallos del juego):
 
-- «No hay conexión con Firebase» al crear la cuenta: si sirves el juego tras una política de seguridad propia, comprueba que permite `identitytoolkit.googleapis.com` y `securetoken.googleapis.com` (con Netlify no hace falta).
 - «El inicio de sesión con correo no está activado en el proyecto de Firebase»: Authentication > Método de acceso > Correo electrónico/contraseña > Activar.
 - «Firebase no deja leer ni guardar tu cuenta: faltan por publicar las reglas nuevas»: la cuenta ya existe pero la base de datos rechaza `users/{uid}` (`PERMISSION_DENIED`); publica el contenido de `database.rules.json` en Realtime Database > Reglas. Sin las reglas nuevas la colección no se sincroniza y se juega con la copia del navegador.
 
@@ -429,6 +457,49 @@ Quien crea la sala elige **sin apuesta**, **1 carta** o **5 cartas**. El invitad
 - **Contra la IA no hay apuestas.** Y el premio de carta de siempre por ganar online se mantiene aparte (con su límite diario).
 - Pruebas: `cartas-apuestas.test.js` (motor, modelo del lobby, reglas, escrituras y una simulación de apuestas que conserva las cartas) y `cartas-apuestas-render.test.js` (fases, lobby, salas abiertas y panel).
 
+### Mensajes rápidos (emotes)
+
+En la partida online hay una fila fina entre la cabecera y la barra de estado (`EmoteBar`): a la derecha, el botón **💬 Mensajes** abre un panel con ocho mensajes y a la izquierda aparece lo que dice el rival. No hay texto libre: solo la lista cerrada de `online/emotes.ts`, así que no hay insultos, moderación ni nada que escapar.
+
+| id | Mensaje | Se ve |
+|---|---|---|
+| `hi` | 👋 ¡Hola! | 3 s |
+| `laugh` | 😂 Jajaja | 3 s |
+| `nice` | 👏 ¡Buena jugada! | 3 s |
+| `think` | 🤔 Pensando… | 3 s |
+| `sad` | 😢 Qué pena | 3 s |
+| `fear` | 😱 ¡Ay! | 3 s |
+| `no` | 🚫 Ni hablar | 3 s |
+| `stuck` | 🆘 Se me ha bloqueado la partida | 8 s, en rojo |
+
+`stuck` sirve para avisar al rival de que a uno se le ha colgado la partida por un fallo de la aplicación (no es una rendición: no cuenta como abandono ni toca la apuesta). Si el rival lo manda, el aviso sale en rojo y se queda más tiempo.
+
+- **Dónde se guarda:** `rooms/{código}/emotes/{playerId}` = `{ id, at }`. Cada jugador sobrescribe su único nodo, así que la sala no crece por mucho que se hable.
+- **Qué enseña cada cliente:** `createEmoteReceiver` (puro, probado) toma como punto de partida lo que el rival ya había dicho al entrar o recargar y solo enseña lo más nuevo, una vez cada mensaje (el mismo emote dos veces seguidas se distingue por la hora del servidor).
+- **Límite de ritmo:** el cliente espera 1,5 s entre mensajes (`EMOTE_COOLDOWN_MS`) y las reglas del servidor exigen al menos 1 s entre dos del mismo jugador, con hora del servidor (`at === now`, no se puede falsear), `id` de la lista, sin campos extra y solo desde un jugador de la sala y a su nombre. Si el envío falla, la fila avisa «No se pudo enviar».
+- **Añadir un mensaje:** nuevo elemento en `EMOTES` **y** en la expresión `matches(/^(hi|laugh|…)$/)` de `emotes/$playerId/id` en `database.rules.json`, y publicar las reglas. Un test comprueba que las dos listas coinciden exactamente.
+
+### Qué hace el servidor en las salas
+
+Las reglas (`database.rules.json`) ya no dejan que cualquiera con sesión escriba en cualquier sala. Con cuentas, el id de jugador es `p` + el uid en minúsculas, y las reglas lo comprueban contra `auth.uid`:
+
+| Nodo | Quién lo puede escribir |
+|---|---|
+| `rooms/{código}` entera | crearla: quien aparece como `hostId` (y solo si no existe); borrarla: ese anfitrión. Nadie la reescribe |
+| `hostId`, `hostName`, `roomName`, `bet` | nadie después de crear la sala |
+| `guestId` | quien reserva el asiento a su nombre, solo con la sala en `waiting` y sin ser el anfitrión (la recarga del mismo invitado se admite) |
+| `guestName` | el invitado |
+| `status`, `updatedAt`, `gameState`, `publicState` | los dos jugadores; una sala `finished` no vuelve atrás |
+| `hands/{código}/{id}` | solo su dueño, y solo si juega en esa sala; **solo su dueño la lee** |
+| `stakes/{id}`, `presence/{id}`, `emotes/{id}` | solo el jugador al que pertenece (y, en `stakes` y `emotes`, si juega en la sala) |
+| `forfeit` | un jugador, una sola vez: o se rinde él, o da por perdedor al rival **si el rival está marcado como desconectado** (no se puede dar la victoria a nadie contra un rival conectado) |
+| `settlement` | un jugador, una sola vez, a su nombre y con la partida `finished` |
+| `lobby/{código}` | quien es anfitrión o invitado de esa sala; la entrada lleva el id de quien la anuncia |
+
+Lo leen todos los que tengan sesión salvo las manos (para unirse hace falta leer la sala con el código) y las listas (`rooms`, `hands`) no se pueden recorrer.
+
+**Cómo se prueba sin Firebase:** `cartas-online-reglas-simulacion.test.js` ejecuta las reglas reales con el simulador `fixtures/rules-engine.mjs` y prueba el flujo legítimo completo y decenas de intentos de trampa (extraño en una sala ajena, suplantar al rival, leer su mano, abandono falso, cobrar dos veces, pasarse del ritmo de mensajes…); `cartas-online-integracion.test.js` hace funcionar el `rooms.ts` real contra una base de datos en memoria que aplica esas mismas reglas (`fixtures/fake-firebase-database.mjs`). Se comprobó que el simulador sí detecta los agujeros: con las reglas anteriores un extraño podía cambiar el estado, borrar la sala o leer la mano del rival. **Lo que no se puede probar aquí** es el motor de reglas de Firebase en sí (el simulador cubre las expresiones que usamos, no es el emulador oficial): tras publicarlas, una partida real entre dos cuentas sigue siendo la prueba definitiva.
+
 ### Flujo
 
 - **Crear sala:** genera un código (`KNT42`), lo reserva con una transacción (`rooms/{código}` solo se escribe si no existe; si choca, prueba otro), guarda su mano y espera con `onValue` a que entre el rival. El botón **Copiar código** usa el portapapeles.
@@ -442,10 +513,10 @@ Quien crea la sala elige **sin apuesta**, **1 carta** o **5 cartas**. El invitad
 
 ### Limitaciones conocidas
 
-- **La privacidad de las manos sigue siendo de interfaz, no criptográfica.** Con cuentas, el id de jugador ya es fiable, pero las reglas todavía no ligan cada nodo de la sala a su dueño: `privateHands/{id}` se puede leer sabiendo el id del rival (que es público en la sala), porque una sala se lee y se reescribe entera al unirse y exigir `hostId`/`guestId` = cuenta en las reglas rompería la unión. Cerrarlo exige reestructurar las salas (lectura por nodo) y probarlo contra el emulador de Firebase; no se ha hecho. Las reglas validan la estructura, exigen sesión y no permiten listar las salas.
+- **Las manos ya no se pueden espiar.** Cada mano vive en `hands/{código}/{id}` y solo la lee su dueño (la regla compara con `auth.uid`); antes `privateHands` colgaba de la sala y cualquiera con sesión que supiera el código podía leer la mano y el mazo del rival. Siguen sin ser criptográficas en un sentido: el mazo se baraja en el navegador de cada jugador y el rival confía en el estado público que publica.
+- **Las reglas ya ligan la sala a sus jugadores** (ver «Qué hace el servidor en las salas»): un extraño no puede tocar una sala ajena, nadie escribe por el rival y no se da la victoria por abandono contra un rival conectado. Lo que no pueden hacer es comprobar las reglas del juego (que la jugada publicada sea legal o que quien cobra haya ganado de verdad): para eso haría falta un servidor.
 - **Las apuestas son más difíciles de esquivar, pero no impagables.** Con cuentas: la deuda va ligada a la cuenta (se cobra desde cualquier dispositivo y no se pierde al borrar el navegador), no se puede apostar más de lo que la nube tiene guardado y nadie puede hacerse pasar por otro. Lo que **no** se evita: cada jugador puede escribir su propia colección (`users/{uid}/owned`) desde las herramientas del navegador, porque los premios, la tienda y los traspasos los calcula su cliente y no hay servidor propio que los valide, así que puede darse cartas o no abrir el juego para no pagar una deuda. Tampoco se puede impedir que alguien cierre la pestaña mientras va perdiendo: solo se puede reclamar la victoria tras 45 s. Para que fuera exigible del todo hace falta una Cloud Function que ejecute los premios y los traspasos (plan Blaze de Firebase).
 - No hay anti-trampas de reglas: cada cliente aplica el motor y publica el resultado, y el otro lo valida solo en forma, no en reglas del juego.
 - Las salas no caducan solas (solo se borra la que el anfitrión cancela mientras espera); conviene limpiar `rooms/` de vez en cuando en la consola.
-- Las llamadas reales a Firebase no tienen prueba automática (necesitan credenciales o el emulador). Lo que sí está probado: códigos, reglas de entrada, serialización, vista espejada, reconciliación de manos, partidas completas entre dos clientes simulados, reglas de la base de datos y el renderizado de la interfaz en los dos modos.
-- Si el servidor impone una política de seguridad, `connect-src` debe permitir `*.firebasedatabase.app` y `*.firebaseio.com` (https y wss); el SDK de Firebase también incluye un respaldo por `XMLHttpRequest` (long polling).
-- Pruebas: `cartas-online-asientos`, `-config`, `-identidad`, `-salas`, `-sincronizacion`, `-vista`, `-escrituras`, `-interfaz`, `-reglas` y `-render` (`tests/`).
+- La lógica de Firebase se prueba contra una base de datos en memoria que aplica las reglas reales (`cartas-online-integracion.test.js`), no contra Firebase de verdad: eso necesita credenciales o el emulador. Lo que sí está probado: códigos, reglas de entrada, serialización, vista espejada, reconciliación de manos, partidas completas entre dos clientes simulados, reglas de la base de datos, mensajes rápidos y el renderizado de la interfaz en los dos modos.
+- Pruebas: `cartas-online-asientos`, `-config`, `-identidad`, `-salas`, `-sincronizacion`, `-vista`, `-escrituras`, `-interfaz`, `-reglas`, `-reglas-simulacion`, `-integracion`, `-emotes` y `-render` (`tests/`).

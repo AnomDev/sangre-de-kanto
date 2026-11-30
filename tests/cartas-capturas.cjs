@@ -1,7 +1,7 @@
 /*
  * Capturas del juego con ilustraciones REALES para revisar el diseño. NO forma parte de `npm test`.
  *
- *   node tests/cartas-capturas.cjs <carpeta-de-salida> [etiqueta]
+ *   outlook\runtime\node.exe outlook\server\tests\cartas-capturas.cjs <carpeta-de-salida> [etiqueta]
  *
  * Compila una copia del juego, siembra una colección completa, sirve el arte desde la carpeta temporal `arte-cartas` (descargada de antemano; si falta una
  * imagen, la pide a internet y la guarda) y bloquea el resto de la red. Juega unas jugadas contra la IA y captura el menú, la partida, la mano, el constructor
@@ -18,12 +18,12 @@ const { spawnSync } = require('child_process');
 const OUT = path.resolve(process.argv[2] || path.join(os.tmpdir(), 'capturas-cartas'));
 const LABEL = process.argv[3] || 'actual';
 fs.mkdirSync(OUT, { recursive: true });
-const ART = path.join(os.tmpdir(), 'arte-cartas');
+const ART = path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'), 'Temp', 'arte-cartas');
 fs.mkdirSync(ART, { recursive: true });
 
-const GAME = path.resolve(__dirname, '..');
+const GAME = path.resolve(__dirname, '../../../juego-cartas');
 const FIXTURE = JSON.parse(fs.readFileSync(path.resolve(__dirname, 'fixtures/pokedex-gen1.json'), 'utf8'));
-const PLAYWRIGHT = process.env.PLAYWRIGHT_PATH || 'playwright';
+const PLAYWRIGHT = process.env.SANCHO_PLAYWRIGHT || path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'), 'Programs', 'job-companion-node', 'node_modules', 'playwright');
 const { chromium } = require(PLAYWRIGHT);
 
 const ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'cartas-capturas-'));
@@ -75,14 +75,6 @@ const DEVICES = ALL_DEVICES.filter((device) => ONLY_DEVICES.length === 0 || ONLY
         const match = /\/(official-artwork\/)?(\d+)\.png$/.exec(url.pathname);
         if (match) {
           const file = path.join(ART, `${match[1] ? 'art' : 'sprite'}-${match[2]}.png`);
-          if (!fs.existsSync(file)) {
-            try {
-              const response = await fetch(url.href);
-              if (response.ok) fs.writeFileSync(file, Buffer.from(await response.arrayBuffer()));
-            } catch {
-              /* sin conexión: esa carta saldrá con su inicial */
-            }
-          }
           if (fs.existsSync(file)) return route.fulfill({ status: 200, contentType: 'image/png', body: fs.readFileSync(file) });
         }
         return route.abort('failed');
@@ -109,6 +101,7 @@ const DEVICES = ALL_DEVICES.filter((device) => ONLY_DEVICES.length === 0 || ONLY
     const settle = (ms = 400) => page.waitForTimeout(ms);
 
     await page.goto(base);
+    await page.waitForSelector('[data-splash]', { timeout: 10000 }); await page.keyboard.press('Space');
     await page.waitForSelector('[data-main-menu]', { timeout: 30000 });
     await settle(600);
     await shot('01-menu');
@@ -178,6 +171,7 @@ const DEVICES = ALL_DEVICES.filter((device) => ONLY_DEVICES.length === 0 || ONLY
     }
 
     await page.goto(base);
+    await page.waitForSelector('[data-splash]', { timeout: 10000 }); await page.keyboard.press('Space');
     await page.waitForSelector('[data-main-menu]', { timeout: 30000 });
     await page.click('[data-menu-deck]');
     await page.waitForSelector('[data-deckbuilder]', { timeout: 5000 });
@@ -186,6 +180,7 @@ const DEVICES = ALL_DEVICES.filter((device) => ONLY_DEVICES.length === 0 || ONLY
 
     if (wants('08b')) {
       await page.goto(base);
+      await page.waitForSelector('[data-splash]', { timeout: 10000 }); await page.keyboard.press('Space');
       await page.waitForSelector('[data-main-menu]', { timeout: 30000 });
       await page.click('[data-menu-deck]');
       await page.waitForSelector('[data-deckbuilder]', { timeout: 5000 });
@@ -196,6 +191,7 @@ const DEVICES = ALL_DEVICES.filter((device) => ONLY_DEVICES.length === 0 || ONLY
 
     if (wants('10')) {
       await page.goto(base);
+      await page.waitForSelector('[data-splash]', { timeout: 10000 }); await page.keyboard.press('Space');
       await page.waitForSelector('[data-main-menu]', { timeout: 30000 });
       await page.evaluate(() => {
         const colors = ['#fbbf24', '#60a5fa', '#34d399', '#f472b6', '#f87171', '#fde68a'];
@@ -209,6 +205,7 @@ const DEVICES = ALL_DEVICES.filter((device) => ONLY_DEVICES.length === 0 || ONLY
     }
 
     await page.goto(base);
+    await page.waitForSelector('[data-splash]', { timeout: 10000 }); await page.keyboard.press('Space');
     await page.waitForSelector('[data-main-menu]', { timeout: 30000 });
     await page.click('[data-menu-shop]');
     await page.waitForSelector('[data-shop]', { timeout: 5000 });

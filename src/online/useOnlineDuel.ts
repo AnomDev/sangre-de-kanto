@@ -13,6 +13,7 @@ import type { Seat } from './seats.ts';
 import { makeLastMove } from './syncCodec.ts';
 import { pokedexId } from '../game/pokemonCards.ts';
 import type { DecodedPublicState } from './syncCodec.ts';
+import { t } from '../i18n/index.ts';
 
 const NO_CELLS: ReadonlySet<string> = new Set<string>();
 /** Tiempo que se tolera que el estado público y la mano propia no cuadren antes de darlo por desincronizado. */
@@ -58,7 +59,7 @@ export function useOnlineDuel({ code, playerId, seat }: Options): OnlineDuel {
   const log = useRef<{ played: string[]; evolutions: number }>({ played: [], evolutions: 0 });
 
   useEffect(() => {
-    const failed = (error: Error): void => setConnectionError(`Se perdió la conexión con la sala: ${error.message}`);
+    const failed = (error: Error): void => setConnectionError(t('Se perdió la conexión con la sala: {message}', { message: error.message }));
     const stopPublic = watchPublicState(code, setPub, failed);
     const stopPrivate = watchPrivateHand(code, playerId, setRawMine, failed);
     return () => {
@@ -135,11 +136,11 @@ export function useOnlineDuel({ code, playerId, seat }: Options): OnlineDuel {
     return getTacticalPreview(game, activeCard.id, hoverCell.row, hoverCell.col);
   }, [game, activeCard, hoverCell, validCells, copyPending]);
   const hint = useMemo(() => {
-    if (copyPending !== null) return `Elige la carta del tablero en la que se transforma ${copyPending.cardName}.`;
+    if (copyPending !== null) return t('Elige la carta del tablero en la que se transforma {cardName}.', { cardName: copyPending.cardName });
     if (activeCard === null || hoverCell === null) return null;
     const error = getPlacementError(game, activeCard.id, hoverCell.row, hoverCell.col);
     if (error === null) return null;
-    if (error === 'NOT_ENOUGH_PAWNS') return `«${activeCard.name}» necesita ${activeCard.cost} peones y esa casilla tiene ${game.board[hoverCell.row][hoverCell.col].pawns}.`;
+    if (error === 'NOT_ENOUGH_PAWNS') return t('«{name}» necesita {cost} peones y esa casilla tiene {pawns}.', { name: activeCard.name, cost: activeCard.cost, pawns: game.board[hoverCell.row][hoverCell.col].pawns });
     return ERROR_MESSAGES[error];
   }, [game, activeCard, hoverCell, copyPending]);
 
@@ -164,7 +165,7 @@ export function useOnlineDuel({ code, playerId, seat }: Options): OnlineDuel {
       publishTurn(code, playerId, viewOf(seat, result.state), last, next)
         .catch((error: unknown) => {
           if (counted) log.current = { played: log.current.played.slice(0, -1), evolutions: Math.max(0, log.current.evolutions - evolved) };
-          setActionError(`No se pudo enviar la jugada: ${error instanceof Error ? error.message : 'error desconocido'}. Inténtalo de nuevo.`);
+          setActionError(t('No se pudo enviar la jugada: {v1}. Inténtalo de nuevo.', { v1: error instanceof Error ? error.message : t('error desconocido') }));
         })
         .finally(() => setSending(false));
     },
@@ -211,7 +212,7 @@ export function useOnlineDuel({ code, playerId, seat }: Options): OnlineDuel {
 
   const newCard: Card | null = freshId === null ? null : (hand.find((item) => item.id === freshId) ?? null);
   const status: OnlineStatus = connectionError !== null ? 'error' : desync ? 'desync' : ready ? 'ready' : 'loading';
-  const error = connectionError ?? (desync ? 'La partida se desincronizó: tu mano no coincide con el estado de la sala. Vuelve al menú y crea otra sala.' : actionError);
+  const error = connectionError ?? (desync ? t('La partida se desincronizó: tu mano no coincide con el estado de la sala. Vuelve al menú y crea otra sala.') : actionError);
 
   const score = scoreBoard(game.board);
   return {

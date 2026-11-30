@@ -1,5 +1,6 @@
 import { DROP_CONFIG, STARTER_COLLECTION, NO_PITY, advancePity, rollDrop } from './drops.ts';
 import { canFieldDeck } from './deckbuilder.ts';
+import { DECK_SIZE } from './pokemonCards.ts';
 import type { DropResult, Outcome, OwnedCounts, Pity } from './drops.ts';
 import type { Owe } from './bets.ts';
 import { recordMatch, sanitizeStats } from './stats.ts';
@@ -32,7 +33,12 @@ export interface CollectionState {
   readonly owes?: readonly Owe[];
   /** Estadísticas del jugador (partidas, victorias, cartas más usadas...). Ausentes hasta la primera partida registrada. */
   readonly stats?: PlayerStats;
+  /** Mazo propio del jugador (números de Pokédex, con repeticiones). Ausente = juega con un mazo aleatorio. Viaja con la cuenta. */
+  readonly deck?: readonly string[];
 }
+
+/** Lo que se guarda del mazo propio (nada si no hay), igual en el navegador y en la nube. */
+export const deckField = (state: CollectionState): { readonly deck?: readonly string[] } => (state.deck === undefined ? {} : { deck: state.deck });
 
 export type GameMode = 'ai' | 'online';
 
@@ -97,7 +103,8 @@ export function parseCollection(raw: string | null, catalog: readonly Card[]): C
       ? parsed.owes.filter((owe): owe is Owe => isRecord(owe) && typeof owe.code === 'string' && owe.code.length <= 8 && typeof owe.at === 'number' && Number.isFinite(owe.at)).slice(-10)
       : [];
     const stats = sanitizeStats(parsed.stats, known);
-    return { owned, pity: { uncommon, rare }, online: { day, drops }, claimed, ...(owes.length === 0 ? {} : { owes }), ...(stats === undefined ? {} : { stats }) };
+    const deck = Array.isArray(parsed.deck) && parsed.deck.length === DECK_SIZE && parsed.deck.every((id) => typeof id === 'string' && known.has(id)) ? (parsed.deck as string[]) : undefined;
+    return { owned, pity: { uncommon, rare }, online: { day, drops }, claimed, ...(owes.length === 0 ? {} : { owes }), ...(stats === undefined ? {} : { stats }), ...(deck === undefined ? {} : { deck }) };
   } catch {
     return null;
   }
@@ -126,7 +133,7 @@ export function loadCollection(catalog: readonly Card[], storage: CollectionStor
 export function saveCollection(state: CollectionState, storage: CollectionStorage | null = browserStorage()): boolean {
   if (storage === null) return false;
   try {
-    storage.setItem(COLLECTION_STORAGE_KEY, JSON.stringify({ v: STORAGE_VERSION, owned: state.owned, pity: state.pity, online: state.online, claimed: state.claimed, ...(state.owes === undefined || state.owes.length === 0 ? {} : { owes: state.owes }), ...(state.stats === undefined ? {} : { stats: state.stats }) }));
+    storage.setItem(COLLECTION_STORAGE_KEY, JSON.stringify({ v: STORAGE_VERSION, owned: state.owned, pity: state.pity, online: state.online, claimed: state.claimed, ...(state.owes === undefined || state.owes.length === 0 ? {} : { owes: state.owes }), ...(state.stats === undefined ? {} : { stats: state.stats }), ...deckField(state) }));
     return true;
   } catch {
     return false;

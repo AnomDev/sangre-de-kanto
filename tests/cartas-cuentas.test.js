@@ -470,11 +470,12 @@ test('reglas de Firebase: cada cuenta solo toca lo suyo, todo exige sesión y no
   for (const id of ['', '1000', 'abc', '../x']) assert.equal(cardId.test(id), false, id);
   assert.match(users.owned.$cardId['.validate'], /<= 99/, 'el mismo máximo de copias que el código');
   assert.equal(Number(/length <= (\d+)/.exec(users.meta['.validate'])[1]), MAX_META_LENGTH, 'el límite de meta de las reglas es el del código');
-  for (const guarded of [rules.rules.lobby['.read'], rules.rules.lobby.$code['.write'], room['.read'], room['.write']]) assert.equal(guarded, 'auth != null');
+  for (const guarded of [rules.rules.lobby['.read'], room['.read']]) assert.equal(guarded, 'auth != null');
+  for (const guarded of [rules.rules.lobby.$code['.write'], room['.write'], rules.rules.hands.$code.$playerId['.read'], rules.rules.hands.$code.$playerId['.write']]) assert.match(guarded, /^auth != null && /, 'todo lo que se escribe exige sesión y algo más');
   const stake = room.stakes.$playerId.$cardId['.validate'];
   assert.match(stake, /root\.child\('users'\)\.child\(auth\.uid\)\.child\('owned'\)\.child\(\$cardId\)\.val\(\)/, 'lo apostado se compara con lo guardado en la cuenta de quien escribe');
   assert.match(stake, /newData\.val\(\) <= root/);
-  assert.ok(Object.keys(rules.rules).filter(key => !key.startsWith('.')).sort().join() === 'lobby,rooms,users', 'solo estos tres nodos');
+  assert.ok(Object.keys(rules.rules).filter(key => !key.startsWith('.')).sort().join() === 'hands,lobby,rooms,users', 'solo estos cuatro nodos');
 });
 
 test('el nodo de la cuenta que escribe el código cumple las reglas: forma, rango de ids y tamaño', () => {

@@ -1,4 +1,5 @@
 import type { Offset } from '../game/types.ts';
+import { t } from '../i18n/index.ts';
 
 interface PatternGridProps {
   readonly pattern: readonly Offset[];
@@ -26,7 +27,7 @@ export function PatternGrid({ pattern, size = 3, mirrored = false, className = '
     <div
       data-pattern-grid
       role="img"
-      aria-label={`Área de influencia: ${pattern.length} casillas`}
+      aria-label={t('Área de influencia: {length} casillas', { length: pattern.length })}
       className={`grid shrink-0 gap-px ${className}`}
       style={{ width: `${size}rem`, height: `${size}rem`, gridTemplateColumns: `repeat(${side}, minmax(0, 1fr))` }}
     >

@@ -1,9 +1,9 @@
 /*
  * Herramienta para ajustar el balance de Sangre de Kanto (no es un test: no corre con `npm test`).
  *
- *   node tests/cartas-balance-simulador.mjs [partidas] [semillas]
+ *   outlook\runtime\node.exe outlook\server\tests\cartas-balance-simulador.mjs [partidas] [semillas]
  *
- * Cambia lo que quieras en src/game/drops.ts (DROP_CONFIG: pesos, multiplicadores, garantía, dificultad de la IA, colección inicial)
+ * Cambia lo que quieras en juego-cartas/src/game/drops.ts (DROP_CONFIG: pesos, multiplicadores, garantía, dificultad de la IA, colección inicial)
  * y vuelve a ejecutarlo para ver el efecto. Por defecto 400 partidas por celda y 3 semillas; tarda unos segundos.
  */
 import { GOALS, SKILLS, STARTER_COLLECTION, aiMistakeRate, career, winRate } from './fixtures/balance-sim.mjs';

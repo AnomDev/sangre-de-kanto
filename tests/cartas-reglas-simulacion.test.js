@@ -122,7 +122,7 @@ test('por qué unirse NO reescribe la sala entera: en una sala con apuesta las r
   const whole = joinRoomTransition(asFirebase(db.rooms[CODE]), GUEST, 'Brock', NOW).next;
   const result = checkWrite(rules, db, `rooms/${CODE}`, whole, guestAuth);
   assert.equal(result.ok, false, 'reescribir la sala entera con la identidad del invitado se rechaza');
-  assert.match(result.reason, /stakes/);
+  assert.match(result.reason, /permiso|stakes/, 'las reglas solo dejan crear la sala (o borrarla a su anfitrión), no reescribirla');
   assert.equal(checkWrite(rules, db, `rooms/${CODE}/guestId`, GUEST, guestAuth).ok, true, 'reservar solo el asiento sí se acepta');
 });
 

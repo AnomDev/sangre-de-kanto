@@ -4,6 +4,7 @@ import { forceLongPolling, getDatabase } from 'firebase/database';
 import type { Database } from 'firebase/database';
 import { WEBSOCKET_PROBE_MS, probeWebSocket, webSocketUrlFor } from './connection.ts';
 import { firebaseConfig, isFirebaseConfigured, missingFirebaseSettings } from './firebaseConfig.ts';
+import { t } from '../i18n/index.ts';
 
 export { getPlayerId, getTrainerName, setTrainerName, displayName } from './identity.ts';
 
@@ -20,7 +21,7 @@ export function getFirebaseApp(): FirebaseApp {
 export class FirebaseNotConfiguredError extends Error {
   readonly missing: readonly string[];
   constructor(missing: readonly string[]) {
-    super(`Firebase no está configurado. Faltan: ${missing.join(', ')}. Rellena el archivo .env (ver .env.example) y vuelve a compilar.`);
+    super(t('Firebase no está configurado. Faltan: {v1}. Rellena el archivo .env (ver .env.example) y vuelve a compilar.', { v1: missing.join(', ') }));
     this.name = 'FirebaseNotConfiguredError';
     this.missing = missing;
   }

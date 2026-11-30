@@ -1,5 +1,6 @@
 import { BOARD_COLS } from './types.ts';
 import type { Board, Position } from './types.ts';
+import { t } from '../i18n/index.ts';
 
 /**
  * Ventajas de tipo: tipo atacante -> tipos a los que gana (solo «supereficaz», según la tabla de los juegos).
@@ -25,22 +26,22 @@ export const TYPE_BEATS: Readonly<Record<string, readonly string[]>> = {
 };
 
 export const TYPE_LABELS: Readonly<Record<string, string>> = {
-  normal: 'Normal',
-  fire: 'Fuego',
-  water: 'Agua',
-  electric: 'Eléctrico',
-  grass: 'Planta',
-  ice: 'Hielo',
-  fighting: 'Lucha',
-  poison: 'Veneno',
-  ground: 'Tierra',
-  flying: 'Volador',
-  psychic: 'Psíquico',
-  bug: 'Bicho',
-  rock: 'Roca',
-  ghost: 'Fantasma',
-  dragon: 'Dragón',
-  fairy: 'Hada',
+  get normal() { return t('Normal'); },
+  get fire() { return t('Fuego'); },
+  get water() { return t('Agua'); },
+  get electric() { return t('Eléctrico'); },
+  get grass() { return t('Planta'); },
+  get ice() { return t('Hielo'); },
+  get fighting() { return t('Lucha'); },
+  get poison() { return t('Veneno'); },
+  get ground() { return t('Tierra'); },
+  get flying() { return t('Volador'); },
+  get psychic() { return t('Psíquico'); },
+  get bug() { return t('Bicho'); },
+  get rock() { return t('Roca'); },
+  get ghost() { return t('Fantasma'); },
+  get dragon() { return t('Dragón'); },
+  get fairy() { return t('Hada'); },
 };
 
 /** Máximo de rivales que cuentan a favor, en contra y de aliadas del mismo tipo que cuentan por afinidad. */

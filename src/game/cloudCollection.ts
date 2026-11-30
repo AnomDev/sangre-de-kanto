@@ -1,4 +1,4 @@
-import { parseCollection } from './collection.ts';
+import { deckField, parseCollection } from './collection.ts';
 import { trimStats } from './stats.ts';
 import type { CollectionState, CollectionStorage } from './collection.ts';
 import type { Card } from './types.ts';
@@ -7,7 +7,7 @@ import { asRecord } from './wire.ts';
 /**
  * Colección de una cuenta en Realtime Database, en `users/{uid}`:
  *   owned/{número de Pokédex}  copias de cada carta (nodo estructurado: las reglas de la base de datos lo usan para comprobar lo que se apuesta)
- *   meta                          el resto (garantía, premios online del día, partidas premiadas, deudas) como texto JSON
+ *   meta                          el resto (garantía, premios online del día, partidas premiadas, deudas, estadísticas y mazo propio) como texto JSON
  *   at                            hora del servidor de la última escritura
  */
 export interface CloudWire {
@@ -19,7 +19,7 @@ export interface CloudWire {
 export const MAX_META_LENGTH = 6000;
 
 const metaOf = (state: CollectionState, stats: CollectionState['stats']): string =>
-  JSON.stringify({ pity: state.pity, online: state.online, claimed: state.claimed, ...(state.owes === undefined || state.owes.length === 0 ? {} : { owes: state.owes }), ...(stats === undefined ? {} : { stats }) });
+  JSON.stringify({ pity: state.pity, online: state.online, claimed: state.claimed, ...(state.owes === undefined || state.owes.length === 0 ? {} : { owes: state.owes }), ...(stats === undefined ? {} : { stats }), ...deckField(state) });
 
 /**
  * La colección tal y como se guarda en la nube. Si las estadísticas harían pasarse del tamaño máximo de `meta`, se recortan las cartas menos usadas
@@ -48,7 +48,7 @@ export function fromCloud(raw: unknown, catalog: readonly Card[]): CollectionSta
     return null;
   }
   if (!isRecord(meta)) return null;
-  return parseCollection(JSON.stringify({ v: 1, owned, pity: meta.pity, online: meta.online, claimed: meta.claimed, owes: meta.owes, stats: meta.stats }), catalog);
+  return parseCollection(JSON.stringify({ v: 1, owned, pity: meta.pity, online: meta.online, claimed: meta.claimed, owes: meta.owes, stats: meta.stats, deck: meta.deck }), catalog);
 }
 
 /** Huella estable de una colección, para saber si dos son iguales sin comparar objeto a objeto. */

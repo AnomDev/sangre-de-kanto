@@ -2,6 +2,7 @@ import { generateRoomCode, isValidRoomCode, normalizeRoomCode } from './roomCode
 import { sanitizeName } from './identity.ts';
 import { sanitizeRoomName } from './lobbyModel.ts';
 import type { Bet } from '../game/bets.ts';
+import { t } from '../i18n/index.ts';
 
 export type RoomStatus = 'waiting' | 'playing' | 'finished';
 
@@ -21,7 +22,7 @@ export interface RoomData {
   readonly roomName?: string;
   /** Cartas que pierde quien pierda la partida (ausente = sin apuesta). */
   readonly bet?: Bet;
-  /** Marcador de «aún no hay partida»; la partida real vive en `publicState` y `privateHands` y la crea el invitado al unirse. */
+  /** Marcador de «aún no hay partida»; la partida real vive en `publicState` y en las manos privadas (`hands/{código}`) y la crea el invitado al unirse. */
   readonly gameState: { readonly started: boolean };
   /** Marca de tiempo: número, o el valor `serverTimestamp()` de Firebase al escribir. */
   readonly updatedAt: number | object;
@@ -80,11 +81,11 @@ export function parseRoom(value: unknown): RoomView | null {
 export type JoinFailure = 'INVALID_CODE' | 'NOT_FOUND' | 'OWN_ROOM' | 'ROOM_FULL' | 'NOT_WAITING';
 
 export const JOIN_ERROR_MESSAGES: Readonly<Record<JoinFailure, string>> = {
-  INVALID_CODE: 'El código debe tener 5 caracteres (letras y números).',
-  NOT_FOUND: 'No existe ninguna sala con ese código.',
-  OWN_ROOM: 'Esa sala la creaste tú: compártela con tu rival para que se una.',
-  ROOM_FULL: 'La sala ya tiene a dos jugadores.',
-  NOT_WAITING: 'Esa partida ya no admite jugadores.',
+  get INVALID_CODE() { return t('El código debe tener 5 caracteres (letras y números).'); },
+  get NOT_FOUND() { return t('No existe ninguna sala con ese código.'); },
+  get OWN_ROOM() { return t('Esa sala la creaste tú: compártela con tu rival para que se una.'); },
+  get ROOM_FULL() { return t('La sala ya tiene a dos jugadores.'); },
+  get NOT_WAITING() { return t('Esa partida ya no admite jugadores.'); },
 };
 
 export type JoinTransition = { readonly ok: true; readonly rejoin: boolean; readonly next: Record<string, unknown> } | { readonly ok: false; readonly reason: JoinFailure };
@@ -177,5 +178,5 @@ export async function createRoomWith(
     const code = generateRoomCode(options.random);
     if (await claim(code, room)) return { code, room };
   }
-  throw new RoomCreateError('No se pudo encontrar un código de sala libre. Inténtalo de nuevo.');
+  throw new RoomCreateError(t('No se pudo encontrar un código de sala libre. Inténtalo de nuevo.'));
 }

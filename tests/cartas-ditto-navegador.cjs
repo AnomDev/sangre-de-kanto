@@ -3,7 +3,7 @@
  * animación de transformación) y de la animación de evolución, que reutiliza la misma secuencia.
  * NO forma parte de `npm test`: necesita Playwright y su Chromium.
  *
- *   node tests/cartas-ditto-navegador.cjs
+ *   outlook\runtime\node.exe outlook\server\tests\cartas-ditto-navegador.cjs
  *
  * Compila una copia del juego, siembra una colección con las 151 cartas y un mazo con Ditto, sirve la Pokédex desde el fixture y bloquea la red.
  * Como el mazo se baraja al azar, reintenta partidas hasta que Ditto sale en la mano inicial. Sale con código 1 si algo falla.
@@ -14,9 +14,9 @@ const path = require('path');
 const http = require('http');
 const { spawnSync } = require('child_process');
 
-const GAME = path.resolve(__dirname, '..');
+const GAME = path.resolve(__dirname, '../../../juego-cartas');
 const FIXTURE = JSON.parse(fs.readFileSync(path.resolve(__dirname, 'fixtures/pokedex-gen1.json'), 'utf8'));
-const PLAYWRIGHT = process.env.PLAYWRIGHT_PATH || 'playwright';
+const PLAYWRIGHT = process.env.SANCHO_PLAYWRIGHT || path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'), 'Programs', 'job-companion-node', 'node_modules', 'playwright');
 const { chromium } = require(PLAYWRIGHT);
 
 const SHOTS = process.env.CARTAS_CAPTURAS || '';
@@ -97,6 +97,7 @@ async function step(name, fn) {
   async function gameWithDittoAndABoard() {
     for (let attempt = 0; attempt < 14; attempt++) {
       await page.goto(base);
+      await page.waitForSelector('[data-splash]', { timeout: 10000 }); await page.keyboard.press('Space');
       await page.waitForSelector('[data-main-menu]', { timeout: 30000 });
       await page.click('[data-play-ai]');
       await page.waitForSelector('[data-cell]', { timeout: 10000 });
@@ -213,6 +214,7 @@ async function step(name, fn) {
     let ready = false;
     for (let attempt = 0; attempt < 40 && !ready; attempt++) {
       await page.goto(base);
+      await page.waitForSelector('[data-splash]', { timeout: 10000 }); await page.keyboard.press('Space');
       await page.waitForSelector('[data-main-menu]', { timeout: 30000 });
       await page.click('[data-play-ai]');
       await page.waitForSelector('[data-cell]', { timeout: 10000 });

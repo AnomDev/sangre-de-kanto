@@ -1,3 +1,8 @@
+import { useState } from 'react';
+import { Settings } from './Settings.tsx';
+import { SoundButton } from './SoundButton.tsx';
+import { t } from '../i18n/index.ts';
+
 interface MainMenuProps {
   /** Hay Pokédex descargada: hace falta para el constructor de mazos y para jugar online. */
   readonly hasCollection: boolean;
@@ -44,31 +49,50 @@ function MenuIcon({ name }: { readonly name: keyof typeof ICONS }) {
 }
 
 const SYNC_TEXT: Readonly<Record<'saving' | 'synced' | 'error', { readonly text: string; readonly tone: string }>> = {
-  saving: { text: 'Guardando en tu cuenta…', tone: 'text-sky-300' },
-  synced: { text: 'Colección guardada en tu cuenta', tone: 'text-emerald-300' },
-  error: { text: 'Sin sincronizar: se guardará en cuanto haya conexión', tone: 'text-amber-300' },
+  saving: { get text() { return t('Guardando en tu cuenta…'); }, tone: 'text-sky-300' },
+  synced: { get text() { return t('Colección guardada en tu cuenta'); }, tone: 'text-emerald-300' },
+  error: { get text() { return t('Sin sincronizar: se guardará en cuanto haya conexión'); }, tone: 'text-amber-300' },
 };
 
 /** Pantalla inicial: elegir entre jugar contra la IA o en modo multijugador. */
 export function MainMenu({ hasCollection, onlineConfigured, deckIsCustom, collectionProgress, account, onOpenAccount, notice, onDismissNotice, onPlayAi, onPlayOnline, onOpenDeckBuilder, onOpenShop }: MainMenuProps) {
   const needsAccount = account !== undefined && account.email === null;
   const onlineNote = !hasCollection
-    ? 'Necesita la Pokédex descargada (ahora juegas con el mazo básico).'
+    ? t('Necesita la Pokédex descargada (ahora juegas con el mazo básico).')
     : !onlineConfigured
-      ? 'Multijugador no configurado: faltan las credenciales de Firebase.'
+      ? t('Multijugador no configurado: faltan las credenciales de Firebase.')
       : needsAccount
-        ? 'Necesitas una cuenta para jugar online: inicia sesión o créala (es gratis).'
-        : 'Entra en una sala abierta, crea la tuya o pasa el código a tu rival.';
+        ? t('Necesitas una cuenta para jugar online: inicia sesión o créala (es gratis).')
+        : t('Entra en una sala abierta, crea la tuya o pasa el código a tu rival.');
   const sync = account !== undefined && account.email !== null && account.sync !== undefined && account.sync !== 'local' ? SYNC_TEXT[account.sync] : null;
+  const [settingsOpen, setSettingsOpen] = useState(false);
   return (
     <main data-main-menu className="app-root app-bg menu-bg flex w-full flex-col items-center justify-center gap-4 overflow-auto px-4 py-6 text-slate-100">
+      <div className="fixed right-2 top-2 z-30 flex items-center gap-1.5" style={{ top: 'max(0.5rem, env(safe-area-inset-top))' }}>
+        <button
+          type="button"
+          data-menu-settings
+          aria-label={t('Ajustes')}
+          title={t('Ajustes')}
+          onClick={() => setSettingsOpen(true)}
+          className="shrink-0 rounded-lg border border-slate-600 bg-slate-900 px-2 py-1 text-[0.7rem] font-semibold leading-tight text-slate-300 hover:border-slate-300 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="inline-block h-3.5 w-3.5 align-[-2px]">
+            <path d="M4 7h9m4 0h3M4 17h3m4 0h9" />
+            <circle cx="15" cy="7" r="2" />
+            <circle cx="9" cy="17" r="2" />
+          </svg>
+          <span className="hidden min-[520px]:inline"> {t('Ajustes')}</span>
+        </button>
+        <SoundButton />
+      </div>
+      {settingsOpen && <Settings onClose={() => setSettingsOpen(false)} />}
       <div className="text-center">
         <span className="menu-emblem" aria-hidden="true" />
-        <h1 className="menu-title text-4xl sm:text-5xl">Sangre de Kanto</h1>
-        <p className="mt-1 text-sm text-slate-300">Juego táctico de cartas con los 151 Pokémon de Kanto.</p>
+        <h1 className="menu-title text-4xl sm:text-5xl">{t('Sangre de Kanto')}</h1>
         {collectionProgress !== undefined && (
           <>
-            <p data-collection-progress className="mt-2 text-xs font-semibold text-amber-300">Colección: {collectionProgress.owned} de {collectionProgress.total} cartas. Gana partidas para conseguir más.</p>
+            <p data-collection-progress className="mt-2 text-xs font-semibold text-amber-300">{t('Colección: {owned} de {total} cartas. Gana partidas para conseguir más.', { owned: collectionProgress.owned, total: collectionProgress.total })}</p>
             <div className="menu-meter" role="presentation" aria-hidden="true">
               <span style={{ width: `${Math.min(100, Math.round((collectionProgress.owned / Math.max(1, collectionProgress.total)) * 100))}%` }} />
             </div>
@@ -78,11 +102,11 @@ export function MainMenu({ hasCollection, onlineConfigured, deckIsCustom, collec
       {account !== undefined && onOpenAccount !== undefined && (
         <div data-account-bar className="flex w-full max-w-sm items-center gap-2 rounded-xl border border-slate-700 bg-slate-900/80 px-3 py-2">
           <span className="flex min-w-0 flex-1 flex-col leading-tight">
-            <span data-account-label className="truncate text-sm font-bold">{account.email === null ? 'Jugando como invitado' : account.email}</span>
-            {sync !== null ? <span data-sync-status className={`text-[0.7rem] ${sync.tone}`}>{sync.text}</span> : account.email === null ? <span className="text-[0.7rem] text-slate-400">Tu colección solo está en este navegador.</span> : null}
+            <span data-account-label className="truncate text-sm font-bold">{account.email === null ? t('Jugando como invitado') : account.email}</span>
+            {sync !== null ? <span data-sync-status className={`text-[0.7rem] ${sync.tone}`}>{sync.text}</span> : account.email === null ? <span className="text-[0.7rem] text-slate-400">{t('Tu colección solo está en este navegador.')}</span> : null}
           </span>
           <button type="button" data-menu-account onClick={onOpenAccount} className="shrink-0 rounded-lg border border-slate-600 bg-slate-950 px-2.5 py-1.5 text-xs font-semibold hover:border-slate-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-white">
-            {account.email === null ? 'Iniciar sesión' : 'Cuenta'}
+            {account.email === null ? t('Iniciar sesión') : t('Cuenta')}
           </button>
         </div>
       )}
@@ -90,22 +114,22 @@ export function MainMenu({ hasCollection, onlineConfigured, deckIsCustom, collec
         <p data-collection-notice role="status" className="flex w-full max-w-sm items-center gap-2 rounded-lg border border-sky-400/50 bg-sky-950/40 px-3 py-2 text-xs text-sky-200">
           <span className="min-w-0 flex-1">{notice}</span>
           {onDismissNotice !== undefined && (
-            <button type="button" data-notice-dismiss onClick={onDismissNotice} aria-label="Cerrar aviso" className="shrink-0 rounded px-1.5 font-bold hover:bg-white/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-white">×</button>
+            <button type="button" data-notice-dismiss onClick={onDismissNotice} aria-label={t('Cerrar aviso')} className="shrink-0 rounded px-1.5 font-bold hover:bg-white/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-white">×</button>
           )}
         </p>
       )}
-      <nav aria-label="Modos de juego" className="flex w-full max-w-sm flex-col gap-3">
+      <nav aria-label={t('Modos de juego')} className="flex w-full max-w-sm flex-col gap-3">
         <button type="button" data-play-ai onClick={onPlayAi} style={{ '--i': 0 } as React.CSSProperties} className={`${BUTTON} menu-btn-ai text-emerald-950`}>
           <MenuIcon name="duel" />
           <span className="min-w-0 flex-1">
-            Jugar contra la IA
-            <span className="block text-xs font-medium opacity-80">Una partida rápida contra el ordenador.</span>
+            {t('Jugar contra la IA')}
+            <span className="block text-xs font-medium opacity-80">{t('Una partida rápida contra el ordenador.')}</span>
           </span>
         </button>
         <button type="button" data-play-online disabled={!hasCollection} onClick={onPlayOnline} style={{ '--i': 1 } as React.CSSProperties} className={`${BUTTON} menu-btn-online text-sky-950`}>
           <MenuIcon name="online" />
           <span className="min-w-0 flex-1">
-            Jugar en modo multijugador
+            {t('Jugar en modo multijugador')}
             <span data-online-note className="block text-xs font-medium opacity-80">{onlineNote}</span>
           </span>
         </button>
@@ -113,8 +137,8 @@ export function MainMenu({ hasCollection, onlineConfigured, deckIsCustom, collec
           <button type="button" data-menu-deck onClick={onOpenDeckBuilder} style={{ '--i': 2 } as React.CSSProperties} className={`${BUTTON} menu-btn-deck text-slate-100`}>
             <MenuIcon name="deck" />
             <span className="min-w-0 flex-1">
-              Mi mazo
-              <span className="block text-xs font-medium text-slate-400">{deckIsCustom ? 'Usas tu propio mazo en las dos modalidades.' : 'Ahora juegas con un mazo aleatorio de tus cartas. Construye el tuyo.'}</span>
+              {t('Mi mazo')}
+              <span className="block text-xs font-medium text-slate-400">{deckIsCustom ? t('Usas tu propio mazo en las dos modalidades.') : t('Ahora juegas con un mazo aleatorio de tus cartas. Construye el tuyo.')}</span>
             </span>
           </button>
         )}
@@ -122,8 +146,8 @@ export function MainMenu({ hasCollection, onlineConfigured, deckIsCustom, collec
           <button type="button" data-menu-shop onClick={onOpenShop} style={{ '--i': 3 } as React.CSSProperties} className={`${BUTTON} menu-btn-shop text-slate-100`}>
             <MenuIcon name="shop" />
             <span className="min-w-0 flex-1">
-              Tienda de trueque
-              <span className="block text-xs font-medium text-slate-400">Cambia tus cartas repetidas por la que te falta (con una pequeña pérdida).</span>
+              {t('Tienda de trueque')}
+              <span className="block text-xs font-medium text-slate-400">{t('Cambia tus cartas repetidas por la que te falta (con una pequeña pérdida).')}</span>
             </span>
           </button>
         )}

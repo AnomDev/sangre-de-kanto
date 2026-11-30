@@ -2,6 +2,7 @@ import { BOARD_COLS, BOARD_ROWS } from './types.ts';
 import type { Card, Evolution, GameState, PlayerId, Position } from './types.ts';
 import { TYPE_ADVANTAGE_CAP, TYPE_AFFINITY_CAP, TYPE_DISADVANTAGE_CAP, typeBreakdown, typeLabel } from './elements.ts';
 import { getInfluenceCells, getPlacementError, previewPlay } from './gameEngine.ts';
+import { joinList, t } from '../i18n/index.ts';
 
 /**
  * - conquer: casilla neutral que pasa a ser tuya con 1 peón.
@@ -47,8 +48,7 @@ export interface TacticalPreview {
 const signedValue = (value: number): string => (value > 0 ? `+${value}` : String(value));
 
 function joinNames(names: readonly string[]): string {
-  if (names.length <= 1) return names.join('');
-  return `${names.slice(0, -1).join(', ')} y ${names[names.length - 1]}`;
+  return joinList(names);
 }
 
 export const posKey = (row: number, col: number): string => `${row},${col}`;
@@ -106,9 +106,9 @@ function describeTypeNote(board: GameState['board'], row: number, col: number): 
   const breakdown = typeBreakdown(board, row, col);
   const names = (positions: readonly Position[]): string => joinNames(positions.map((position) => board[position.row][position.col].card?.name ?? ''));
   const parts: string[] = [];
-  if (breakdown.advantage.length > 0) parts.push(`gana a ${names(breakdown.advantage)} (${signedValue(Math.min(breakdown.advantage.length, TYPE_ADVANTAGE_CAP))})`);
-  if (breakdown.disadvantage.length > 0) parts.push(`pierde contra ${names(breakdown.disadvantage)} (${signedValue(-Math.min(breakdown.disadvantage.length, TYPE_DISADVANTAGE_CAP))})`);
-  if (breakdown.allies.length > 0) parts.push(`afinidad con ${names(breakdown.allies)} (${signedValue(Math.min(breakdown.allies.length, TYPE_AFFINITY_CAP))})`);
+  if (breakdown.advantage.length > 0) parts.push(t('gana a {v1} ({v2})', { v1: names(breakdown.advantage), v2: signedValue(Math.min(breakdown.advantage.length, TYPE_ADVANTAGE_CAP)) }));
+  if (breakdown.disadvantage.length > 0) parts.push(t('pierde contra {v1} ({v2})', { v1: names(breakdown.disadvantage), v2: signedValue(-Math.min(breakdown.disadvantage.length, TYPE_DISADVANTAGE_CAP)) }));
+  if (breakdown.allies.length > 0) parts.push(t('afinidad con {v1} ({v2})', { v1: names(breakdown.allies), v2: signedValue(Math.min(breakdown.allies.length, TYPE_AFFINITY_CAP)) }));
   if (parts.length === 0) return null;
-  return `Tipo ${typeLabel(placed.primaryType)}: ${parts.join(', ')} → ${signedValue(breakdown.delta)} de poder en esta fila.`;
+  return t('Tipo {v1}: {v2} → {v3} de poder en esta fila.', { v1: typeLabel(placed.primaryType), v2: parts.join(', '), v3: signedValue(breakdown.delta) });
 }

@@ -8,6 +8,7 @@ import type { TacticalPreview } from '../game/preview.ts';
 import type { Card, GameState, PlayerId, Position, PowerChangeKind, Score } from '../game/types.ts';
 import { useCopyPicker } from './useCopyPicker.ts';
 import type { CopyPending } from './useCopyPicker.ts';
+import { t } from '../i18n/index.ts';
 
 const AI_DELAY_MS = 800;
 const NO_CELLS: ReadonlySet<string> = new Set<string>();
@@ -173,12 +174,12 @@ export function useDuel(makeGame: () => GameState, aiMistakeRate = 0): Duel {
   }, [game, activeCard, hoverCell, validCells, copyPending]);
 
   const hint = useMemo(() => {
-    if (copyPending !== null) return `Elige la carta del tablero en la que se transforma ${copyPending.cardName}.`;
+    if (copyPending !== null) return t('Elige la carta del tablero en la que se transforma {cardName}.', { cardName: copyPending.cardName });
     if (activeCard === null || hoverCell === null) return null;
     const error = getPlacementError(game, activeCard.id, hoverCell.row, hoverCell.col);
     if (error === null) return null;
     if (error === 'NOT_ENOUGH_PAWNS') {
-      return `«${activeCard.name}» necesita ${activeCard.cost} peones y esa casilla tiene ${game.board[hoverCell.row][hoverCell.col].pawns}.`;
+      return t('«{name}» necesita {cost} peones y esa casilla tiene {pawns}.', { name: activeCard.name, cost: activeCard.cost, pawns: game.board[hoverCell.row][hoverCell.col].pawns });
     }
     return ERROR_MESSAGES[error];
   }, [game, activeCard, hoverCell, copyPending]);

@@ -33,7 +33,9 @@
 | 🧬 **Evoluciones y Ditto** | Evoluciona a tus Pokémon en el tablero y transforma a Ditto en cualquier carta. |
 | 🎁 **Colección** | Cada victoria te da una carta. Completa la Pokédex, cámbiala en la tienda y arma tu mazo. |
 | 📊 **Estadísticas** | Partidas, rachas, victoria más abultada, Pokémon más utilizado y mucho más. |
+| 🌍 **Español e inglés** | Cambia de idioma en **Ajustes**, al instante y sin perder la partida. |
 | 📱 **Hecho para el móvil** | Táctil, rápido y con zonas seguras: arrastra las cartas con el dedo. |
+| 📦 **App Android (APK)** | Se empaqueta con Capacitor para instalarla en el móvil como una app más. |
 
 <br>
 
@@ -102,10 +104,10 @@ Las evoluciones finales, las tres aves legendarias, Mewtwo y Mew tienen habilida
 Cada **victoria** te da una carta: la probabilidad depende de su coste y de lo que ya tengas, y una *garantía anti mala suerte* asegura que, tarde o temprano, caiga una carta poco común. **La IA escala contigo:** al principio es más torpe y mejora a medida que completas la Pokédex.
 
 ### 🔨 Constructor de mazos
-Un mazo lleva **15 cartas** (7 de coste 1, 5 de coste 2 y 3 de coste 3) y **como máximo 2 copias iguales**. En tu colección, en cambio, puedes tener todas las copias que quieras.
+Un mazo lleva **15 cartas** (7 de coste 1, 5 de coste 2 y 3 de coste 3) y **como máximo 2 copias iguales**. En tu colección, en cambio, puedes tener todas las copias que quieras. **Con la sesión iniciada, tu mazo se guarda en tu cuenta** y lo tienes en cualquier dispositivo.
 
 ### 🔄 Tienda de trueque
-Cambia tus cartas repetidas por la que te falta. Cambiar siempre pierde un poco de valor, así que no se puede ganar dando vueltas.
+Cambia tus cartas repetidas por las que te faltan. Los precios están en **euros (€)** y dependen del coste, el poder, el **área de influencia**, la habilidad y lo rara que es la carta. Puedes **elegir varias cartas, y varias copias de la misma**, en un solo cambio para aprovechar el valor de una carta cara. Cambiar siempre pierde un 20 % de valor, así que no se puede ganar dando vueltas.
 
 </td>
 <td width="50%">
@@ -177,6 +179,7 @@ Abre la dirección que indica Vite. **El modo contra la IA, el constructor de ma
 |---|---|
 | `npm run dev` | Servidor de desarrollo |
 | `npm run build` | Compila a `dist/` (rutas relativas: sirve en cualquier sitio) |
+| `npm run android:sync` | Compila el juego y lo copia al proyecto Android (ver más abajo) |
 | `npm run preview` | Sirve lo compilado |
 | `npm run typecheck` | Comprueba los tipos |
 | `npm test` | Todas las pruebas automáticas |
@@ -207,6 +210,43 @@ Como el `.env` no se sube, define las siete variables `VITE_FIREBASE_*` en **Sit
 
 </details>
 
+<details>
+<summary><b>📦 Crear la app Android (APK)</b></summary>
+
+<br>
+
+El juego se empaqueta con [Capacitor](https://capacitorjs.com/): la carpeta [`android/`](android) es un proyecto de Android Studio/Gradle que carga la compilación web dentro de la app. El identificador es `com.anomdev.sangrededragon` y el nombre que ve el usuario, **Sangre de Kanto**.
+
+**Requisitos:** JDK 21 y el SDK de Android (plataforma 36 y *build-tools* 36). Indica la ruta del SDK en `android/local.properties` (`sdk.dir=...`, no se sube) o con `ANDROID_HOME`.
+
+```bash
+npm ci
+npm run android:sync                      # compila la web y la copia a android/
+cd android
+./gradlew assembleRelease                # genera app/build/outputs/apk/release/app-release.apk
+```
+
+Para que el APK de *release* salga **firmado** (hace falta para poder instalarlo), crea tu propia clave y un `android/keystore.properties` con este formato. Ambos están en `.gitignore`: **nunca los subas**.
+
+```bash
+keytool -genkeypair -keystore android/mi-clave.keystore -alias sangre -keyalg RSA -keysize 2048 -validity 10000
+```
+
+```properties
+# android/keystore.properties
+storeFile=mi-clave.keystore
+storePassword=...
+keyAlias=sangre
+keyPassword=...
+```
+
+- 🔁 **Actualizar:** sube `versionCode` y `versionName` en `android/app/build.gradle`, ejecuta `npm run android:sync` y vuelve a compilar. Una versión nueva solo se instala encima de la anterior si está firmada con **la misma clave**: guarda una copia de la tuya.
+- 🎨 **Icono y pantalla de inicio:** salen de [`assets/`](assets) con `npx capacitor-assets generate --android`.
+- 📥 **APK listos:** en [`releases/`](releases) está la última versión compilada. En el móvil hay que permitir «Instalar apps desconocidas» y puede aparecer un aviso de Play Protect, porque no se publica en Play Store.
+- 🔑 La APK lleva dentro la configuración de Firebase del `.env` con el que se compiló (no son secretos; ver más arriba). Si compilas sin `.env`, la app funciona pero sin cuentas ni multijugador.
+
+</details>
+
 <br>
 
 ## 🧪 Pruebas
@@ -231,13 +271,18 @@ Las reglas de Firebase también se prueban: un pequeño simulador ([`tests/fixtu
 src/
 ├── game/          motor puro en TypeScript (sin React ni DOM): reglas, IA, tipos, evoluciones,
 │                  colección, premios, tienda, apuestas y estadísticas
-├── components/    tablero, mano, menú, constructor de mazos, tienda, cuenta y panel de KPIs
+├── components/    tablero, mano, menú, constructor de mazos, tienda, ajustes, cuenta y panel de KPIs
 ├── hooks/         partida, premios, colección, cuenta, animaciones y adaptación a pantallas
 ├── online/        multijugador con Firebase: salas, lobby, sincronización y cuentas
+├── audio/         efectos sintetizados, gritos de los Pokémon y silencio
+├── i18n/          idiomas: t(), diccionario inglés y selector (español / inglés)
 ├── services/      descarga de la Pokédex por red (ya no se usa al arrancar, sigue probada)
 ├── index.css      mesa, casillas y adaptación al tamaño
 └── theme.css      marcos, rarezas, ambiente, menú y animaciones
 scripts/           generador de los datos embebidos de la Pokédex
+android/           proyecto Android (Capacitor) para generar el APK
+assets/            icono y pantalla de inicio de la app Android
+releases/          último APK compilado
 tests/             pruebas automáticas, recorridos de navegador y utilidades
 docs/              documentación técnica del diseño y capturas
 database.rules.json  reglas de seguridad de Firebase Realtime Database

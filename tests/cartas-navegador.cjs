@@ -1,13 +1,13 @@
 /*
  * Recorrido del juego en un navegador real (Chromium con Playwright). NO forma parte de `npm test`: necesita Playwright y su Chromium.
  *
- *   node tests/cartas-navegador.cjs
+ *   outlook\runtime\node.exe outlook\server\tests\cartas-navegador.cjs
  *
  * Compila una copia del juego con un proyecto de Firebase INVENTADO (nunca toca el tuyo), sirve la Pokédex desde el fixture y bloquea toda la red,
  * así que no necesita internet ni credenciales. Recorre: menú e invitado, pantalla de cuenta y sus errores, constructor de mazos, tienda de trueque,
  * una partida entera contra la IA (elegir y soltar cartas, arrastrar, arrastre interrumpido, soltar fuera, premio y guardado) y un móvil.
  * Lo que NO puede probar: el inicio de sesión y las salas online reales (necesitan Firebase de verdad y dos cuentas). Sale con código 1 si algo falla.
- * Necesita Playwright (npm i -D playwright && npx playwright install chromium); si está instalado en otra carpeta, indícala en PLAYWRIGHT_PATH.
+ * Playwright se busca en SANCHO_PLAYWRIGHT o en %LOCALAPPDATA%\Programs\job-companion-node\node_modules\playwright.
  */
 const fs = require('fs');
 const os = require('os');
@@ -15,9 +15,9 @@ const path = require('path');
 const http = require('http');
 const { spawnSync } = require('child_process');
 
-const GAME = path.resolve(__dirname, '..');
+const GAME = path.resolve(__dirname, '../../../juego-cartas');
 const FIXTURE = JSON.parse(fs.readFileSync(path.resolve(__dirname, 'fixtures/pokedex-gen1.json'), 'utf8'));
-const PLAYWRIGHT = process.env.PLAYWRIGHT_PATH || 'playwright';
+const PLAYWRIGHT = process.env.SANCHO_PLAYWRIGHT || path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'), 'Programs', 'job-companion-node', 'node_modules', 'playwright');
 const { chromium } = require(PLAYWRIGHT);
 
 const ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'cartas-navegador-'));
@@ -88,6 +88,8 @@ async function step(name, fn) {
   page.on('pageerror', (error) => problems.push('pageerror: ' + error.message));
   page.on('console', (message) => { if (message.type() === 'error' && !/Failed to load resource|net::ERR/.test(message.text())) problems.push('console.error: ' + message.text().slice(0, 200)); });
 
+  /** Pasa la bienvenida: espera a que salga y la salta con una tecla (no avanza sola). */
+  const passSplash = async (target) => { await target.waitForSelector('[data-splash]', { timeout: 10000 }); await target.keyboard.press('Space'); };
   const visible = (selector) => page.locator(selector).first().isVisible().catch(() => false);
   const text = async (selector) => ((await page.locator(selector).first().innerText().catch(() => '')) || '').replace(/\s+/g, ' ').trim();
   const storage = (key) => page.evaluate((k) => localStorage.getItem(k), key);
@@ -96,6 +98,8 @@ async function step(name, fn) {
   log('\n== Menú y colección ==');
   await step('abre la página y descarga la Pokédex (sin red real)', async () => {
     await page.goto(base);
+    await page.waitForSelector('[data-splash]', { timeout: 10000 });
+    await page.keyboard.press('Space');
     await page.waitForSelector('[data-main-menu]', { timeout: 30000 });
     return await text('[data-collection-progress]');
   });
@@ -108,6 +112,48 @@ async function step(name, fn) {
   await step('la Pokédex va embebida: ni una petición a PokéAPI ni caché en el navegador', async () => {
     if (pokeapiRequests !== 0) throw new Error('peticiones a PokéAPI: ' + pokeapiRequests);
     if ((await storage('corona_indigo_deck_v1')) !== null) throw new Error('quedó una caché de la Pokédex');
+  });
+  await step('bienvenida: al abrir sale el lema al pie y la pantalla se queda esperando (no avanza sola)', async () => {
+    await page.reload();
+    await page.waitForSelector('[data-splash]', { timeout: 5000 });
+    const slogan = await text('[data-splash-slogan]');
+    if (slogan !== 'AnomDev · From Segovia with ❤️ to the world') throw new Error('lema: ' + slogan);
+    if (!/Toca para entrar/i.test(await text('[data-splash-skip]'))) throw new Error('falta «Toca para entrar»');
+    const box = await page.locator('[data-splash-slogan]').boundingBox();
+    const viewport = page.viewportSize();
+    if (box.y + box.height < viewport.height - 40) throw new Error('el lema no está al pie: termina en y=' + Math.round(box.y + box.height) + ' de ' + viewport.height);
+    await page.waitForTimeout(4000);
+    if ((await page.locator('[data-splash]').count()) !== 1) throw new Error('la bienvenida se cerró sola');
+    if (await visible('[data-main-menu]')) throw new Error('el menú apareció sin tocar nada');
+    return 'sigue en pantalla a los 4 s';
+  });
+  await step('bienvenida: un clic entra en el menú (y el clic no se cuela en otra pantalla)', async () => {
+    await page.reload();
+    await page.waitForSelector('[data-splash]', { timeout: 5000 });
+    const started = Date.now();
+    await page.mouse.click(640, 400);
+    await page.waitForSelector('[data-main-menu]', { timeout: 3000 });
+    const entered = Date.now() - started;
+    await page.waitForTimeout(700);
+    if (!(await visible('[data-main-menu]'))) throw new Error('el clic con que se entró abrió otra pantalla');
+    if ((await page.locator('[data-splash]').count()) !== 0) throw new Error('la bienvenida sigue junto al menú');
+    return `${entered} ms (fundido incluido)`;
+  });
+  await step('bienvenida: una tecla también entra, pero Mayús sola no', async () => {
+    await page.reload();
+    await page.waitForSelector('[data-splash]', { timeout: 5000 });
+    await page.keyboard.press('Shift');
+    await page.waitForTimeout(600);
+    if ((await page.locator('[data-splash]').count()) !== 1) throw new Error('Mayús sola cerró la bienvenida');
+    await page.keyboard.press('Space');
+    await page.waitForSelector('[data-main-menu]', { timeout: 3000 });
+    await page.waitForTimeout(500);
+    if (!(await visible('[data-main-menu]'))) throw new Error('la tecla con que se entró abrió otra pantalla');
+  });
+  await step('vuelve a la partida del menú tras las pruebas de bienvenida', async () => {
+    await page.reload();
+    await passSplash(page);
+    await page.waitForSelector('[data-main-menu]', { timeout: 10000 });
   });
 
   log('\n== Cuenta ==');
@@ -211,6 +257,7 @@ async function step(name, fn) {
       localStorage.setItem('sangre_de_kanto_coleccion_v1', JSON.stringify(raw));
     });
     await page.reload();
+    await passSplash(page);
     await page.waitForSelector('[data-main-menu]', { timeout: 30000 });
     await page.click('[data-menu-shop]');
     await page.waitForSelector('[data-shop]', { timeout: 5000 });
@@ -245,10 +292,12 @@ async function step(name, fn) {
     await page.click('[data-deck-close]').catch(() => undefined);
     if ((await page.locator('[data-main-menu]').count()) === 0) await page.keyboard.press('Escape');
     await page.goto(base);
+    await passSplash(page);
     await page.waitForSelector('[data-main-menu]', { timeout: 30000 });
   });
   await step('tras recargar la página la carta comprada sigue ahí', async () => {
     await page.reload();
+    await passSplash(page);
     await page.waitForSelector('[data-main-menu]', { timeout: 30000 });
     const progress = await text('[data-collection-progress]');
     const state = await collection();
@@ -477,6 +526,26 @@ async function step(name, fn) {
     if (overflow.x > 2 || overflow.y > 2) throw new Error(`desborda: x=${overflow.x} y=${overflow.y}`);
     await page.setViewportSize({ width: 1280, height: 800 });
   });
+  log('\n== Pantalla grande y pantalla completa ==');
+  for (const [width, height] of [[1280, 800], [1920, 1080], [2560, 1440]]) {
+    await step(`a ${width}x${height} el tablero ocupa casi todo el ancho (ya no se queda en 860 px) y las casillas no salen estiradas`, async () => {
+      await page.setViewportSize({ width, height });
+      await page.waitForTimeout(500);
+      const measured = await page.evaluate(() => {
+        const board = document.querySelector('[role="group"][aria-label^="Tablero"]').getBoundingClientRect();
+        const cell = document.querySelector('[data-cell]').getBoundingClientRect();
+        const bar = document.querySelector('[data-pass]').closest('section').getBoundingClientRect();
+        return { board: board.width, cellRatio: cell.height / cell.width, bar: bar.width, overflowX: document.documentElement.scrollWidth - window.innerWidth, overflowY: document.documentElement.scrollHeight - window.innerHeight };
+      });
+      if (measured.board <= 860) throw new Error(`el tablero sigue en ${Math.round(measured.board)} px`);
+      if (measured.board / width < 0.6) throw new Error(`el tablero solo ocupa el ${Math.round((100 * measured.board) / width)} % del ancho`);
+      if (measured.cellRatio < 0.6 || measured.cellRatio > 1.35) throw new Error(`casillas estiradas: alto/ancho = ${measured.cellRatio.toFixed(2)}`);
+      if (Math.abs(measured.bar - measured.board) > 4) throw new Error(`la barra de estado (${Math.round(measured.bar)} px) no casa con el tablero (${Math.round(measured.board)} px)`);
+      if (measured.overflowX > 2 || measured.overflowY > 2) throw new Error(`desborda: x=${measured.overflowX} y=${measured.overflowY}`);
+      return `${Math.round(measured.board)} px (${Math.round((100 * measured.board) / width)} % del ancho), casilla ${measured.cellRatio.toFixed(2)}`;
+    });
+  }
+  await page.setViewportSize({ width: 1280, height: 800 });
 
   log('\n== Móvil táctil ==');
   const touchContext = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true, locale: 'es-ES' });
@@ -488,8 +557,18 @@ async function step(name, fn) {
   });
   const touch = await touchContext.newPage();
   touch.on('pageerror', (error) => problems.push('pageerror (táctil): ' + error.message));
+  await step('en táctil, un toque salta la bienvenida y el clic que le sigue no se cuela en el menú', async () => {
+    await touch.goto(base);
+    await touch.waitForSelector('[data-splash]', { timeout: 5000 });
+    await touch.touchscreen.tap(195, 420);
+    await touch.waitForSelector('[data-main-menu]', { timeout: 2000 });
+    await touch.waitForTimeout(800);
+    if (!(await touch.locator('[data-main-menu]').first().isVisible())) throw new Error('el toque con que se saltó abrió otra pantalla (clic fantasma)');
+    if ((await touch.locator('[data-cell]').count()) !== 0) throw new Error('el toque empezó una partida');
+  });
   await step('en táctil las tarjetas de la tienda conservan su altura (con min-height de 44 px se aplastaban a 44 px)', async () => {
     await touch.goto(base);
+    await passSplash(touch);
     await touch.waitForSelector('[data-main-menu]', { timeout: 30000 });
     await touch.click('[data-menu-shop]');
     await touch.waitForSelector('[data-shop-card]');

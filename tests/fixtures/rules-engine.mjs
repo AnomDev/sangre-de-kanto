@@ -14,6 +14,10 @@ String.prototype.matches = function matches(regex) { return regex.test(String(th
 
 const isRecord = (value) => typeof value === 'object' && value !== null && !Array.isArray(value);
 
+/** Valor de `now` que ven las reglas (milisegundos). Se puede mover para probar las que dependen de la hora del servidor. */
+let clock = 1700000000000;
+export const setNow = (milliseconds) => { clock = milliseconds; };
+
 class Snap {
   constructor(value) { this.value = value === undefined ? null : value; }
   child(path) {
@@ -34,7 +38,7 @@ function run(expression, context) {
   if (typeof expression === 'boolean') return expression;
   const names = ['newData', 'data', 'root', 'auth', 'now', ...Object.keys(context.vars)];
   try {
-    return new Function(...names, `return (${expression});`)(new Snap(context.newNode), new Snap(context.oldNode), new Snap(context.oldRoot), context.auth, 1700000000000, ...Object.values(context.vars)) === true;
+    return new Function(...names, `return (${expression});`)(new Snap(context.newNode), new Snap(context.oldNode), new Snap(context.oldRoot), context.auth, clock, ...Object.values(context.vars)) === true;
   } catch {
     return false;
   }

@@ -7,12 +7,19 @@ import type { PrivateCards } from './matchView.ts';
 import { decodeCard, encodeCard, encodePrivateHand, encodePublicState } from './syncCodec.ts';
 import type { LastMove } from './syncCodec.ts';
 import type { Owned, Picks } from '../game/bets.ts';
+import { t } from '../i18n/index.ts';
 
 /** Rutas de una sala en Realtime Database. */
 export const roomRoot = (code: string): string => `rooms/${code}`;
 export const publicStatePath = (code: string): string => `${roomRoot(code)}/publicState`;
-export const privateHandPath = (code: string, playerId: string): string => `${roomRoot(code)}/privateHands/${playerId}`;
+/**
+ * Mano y mazo restante de un jugador. Viven FUERA de la sala (`hands/{código}/{playerId}`) a propósito: la sala la puede leer cualquier
+ * jugador con sesión (hace falta para unirse con el código), pero cada mano solo la puede leer su dueño.
+ */
+export const privateHandPath = (code: string, playerId: string): string => `hands/${code}/${playerId}`;
 export const presencePath = (code: string, playerId: string): string => `${roomRoot(code)}/presence/${playerId}`;
+/** Último mensaje rápido (emote) de un jugador: un único nodo que se sobrescribe, así que no crece. */
+export const emotePath = (code: string, playerId: string): string => `${roomRoot(code)}/emotes/${playerId}`;
 /** Colección que un jugador pone en juego en una sala con apuesta (el ganador elige las cartas entre las del perdedor). */
 export const stakePath = (code: string, playerId: string): string => `${roomRoot(code)}/stakes/${playerId}`;
 /** Entrada de la sala en el lobby público. */
@@ -21,10 +28,10 @@ export const LOBBY_ROOT = 'lobby';
 
 /** Problema de un mazo para jugar online (null si es válido): 15 cartas distintas que sobrevivan al viaje por Firebase. */
 export function onlineDeckProblem(deck: readonly Card[]): string | null {
-  if (deck.length !== DECK_SIZE) return `El mazo online debe tener ${DECK_SIZE} cartas (tiene ${deck.length}).`;
-  if (new Set(deck.map((card) => card.id)).size !== deck.length) return 'El mazo tiene cartas repetidas.';
+  if (deck.length !== DECK_SIZE) return t('El mazo online debe tener {DECK_SIZE} cartas (tiene {length}).', { DECK_SIZE: DECK_SIZE, length: deck.length });
+  if (new Set(deck.map((card) => card.id)).size !== deck.length) return t('El mazo tiene cartas repetidas.');
   const bad = deck.find((card) => decodeCard(encodeCard(card)) === null);
-  return bad === undefined ? null : `La carta «${bad.name}» no se puede enviar a la sala.`;
+  return bad === undefined ? null : t('La carta «{name}» no se puede enviar a la sala.', { name: bad.name });
 }
 
 /** Baraja el mazo y reparte la mano inicial (5 cartas): el resto queda como mazo de robo. */

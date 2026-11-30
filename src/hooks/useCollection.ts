@@ -11,6 +11,7 @@ import type { TradeRequest, TradeResult } from '../game/trade.ts';
 import type { Card } from '../game/types.ts';
 import { ONLINE_TIMEOUT_MS, withTimeout } from '../online/connection.ts';
 import { lazyCloud, prepareLazy } from '../online/lazyCloud.ts';
+import { t } from '../i18n/index.ts';
 
 export type { SyncStatus } from '../game/cloudSync.ts';
 
@@ -26,6 +27,8 @@ export interface CollectionApi {
   dismissNotice(): void;
   /** Guarda ahora lo pendiente en la nube. Devuelve true si la nube ya tiene la colección actual (siempre true en modo invitado). */
   flush(): Promise<boolean>;
+  /** Guarda el mazo propio en la cuenta (o lo olvida con null: se juega con un mazo aleatorio). */
+  setDeck(deck: readonly string[] | null): void;
   /** Cartas que tienes (las que se pueden meter en un mazo), en el orden de la Pokédex. Vacío sin Pokédex. */
   readonly cards: readonly Card[];
   /** Cartas distintas que tienes. */
@@ -125,7 +128,7 @@ export function useCollection(catalog: readonly Card[] | null, uid: string | nul
 
   const trade = useCallback(
     (request: TradeRequest): TradeResult => {
-      if (catalog === null) return { ok: false, error: 'UNKNOWN_CARD', message: 'La tienda necesita la Pokédex descargada.', price: null, offered: 0 };
+      if (catalog === null) return { ok: false, error: 'UNKNOWN_CARD', message: t('La tienda necesita la Pokédex descargada.'), price: null, offered: 0 };
       const result = tradeCards(latest.current, catalog, request);
       if (result.ok) commit(result.state);
       return result;
@@ -152,7 +155,14 @@ export function useCollection(catalog: readonly Card[] | null, uid: string | nul
   );
   const expiredDebts = useCallback((now: number): string[] => expiredOwes(latest.current, now), []);
   const dismissNotice = useCallback(() => setNotice(null), []);
+  const setDeck = useCallback(
+    (deck: readonly string[] | null): void => {
+      const { deck: _old, ...rest } = latest.current;
+      commit(deck === null ? rest : { ...rest, deck: [...deck] });
+    },
+    [commit],
+  );
 
   const owned = useMemo(() => ownedCards(cards, state), [cards, state]);
-  return { state, status, sync, notice, dismissNotice, flush, cards: owned, distinct: distinctOwned(state), claim, trade, registerOwe: registerDebt, clearOwe: clearDebt, settleLoss, settleWin, expiredDebts };
+  return { state, status, sync, notice, dismissNotice, flush, setDeck, cards: owned, distinct: distinctOwned(state), claim, trade, registerOwe: registerDebt, clearOwe: clearDebt, settleLoss, settleWin, expiredDebts };
 }

@@ -117,7 +117,9 @@ test('estadísticas: el Pokémon más utilizado sale con su nombre, su arte, su 
 test('estadísticas: rachas, cartas jugadas, evoluciones, puntos y modalidades', () => {
   const html = view.statsView(history(), OWNED, catalog);
   assert.equal(kpi(html, 'streak').value, '0', 'la última partida fue una derrota');
-  assert.match(kpi(html, 'streak').hint, /mejor racha: 2/, 'ganó las dos primeras seguidas; después empate, derrota, victoria y derrota');
+  assert.match(kpi(html, 'streak').hint, /Gana la próxima/);
+  assert.equal(kpi(html, 'best-streak').value, '2', 'ganó las dos primeras seguidas; después empate, derrota, victoria y derrota');
+  assert.match(kpi(html, 'best-streak').hint, /victorias seguidas · tu récord/);
   assert.equal(kpi(html, 'cards-played').value, '12');
   assert.match(kpi(html, 'cards-played').hint, /5 Pokémon distintos/);
   assert.equal(kpi(html, 'evolutions').value, '3');
@@ -130,6 +132,68 @@ test('estadísticas: rachas, cartas jugadas, evoluciones, puntos y modalidades',
   assert.match(kpi(html, 'ai').hint, /2 victorias · 50 %/);
   assert.equal(kpi(html, 'online').value, '2');
   assert.match(kpi(html, 'online').hint, /1 victorias · 50 %/);
+});
+
+test('estadísticas: la racha actual y la mayor racha son dos tarjetas distintas, con sus nombres y bajo «Rachas»', () => {
+  const html = view.statsView(history(), OWNED, catalog);
+  const current = kpi(html, 'streak');
+  const best = kpi(html, 'best-streak');
+  assert.ok(current && best, 'las dos existen');
+  const labelOf = html => text(`<div ${html.block.slice(0, html.block.indexOf('data-kpi-hint'))}`);
+  assert.match(labelOf(current), /Racha actual de victorias/);
+  assert.doesNotMatch(labelOf(current), /Mayor racha/, 'cada tarjeta lleva solo su nombre');
+  assert.match(labelOf(best), /Mayor racha de victorias conseguida/);
+  assert.ok(html.indexOf('>Rachas<') > html.indexOf('>Resultados<'), 'tienen su propia sección, después de los resultados');
+  assert.ok(html.indexOf('data-kpi="streak"') > html.indexOf('>Rachas<') && html.indexOf('data-kpi="best-streak"') > html.indexOf('data-kpi="streak"'));
+  assert.ok(html.indexOf('data-kpi="streak"') < html.indexOf('>Partidas destacadas<'), 'y quedan antes de las partidas destacadas');
+  assert.equal(current.value === best.value, false, 'en este historial no coinciden (0 y 2)');
+});
+
+test('estadísticas: con una racha en marcha se ven los dos números, y si iguala el récord se avisa', () => {
+  let stats;
+  const play = outcome => { stats = recordMatch(stats, { at: T0, mode: 'ai', outcome, mine: outcome === 'win' ? 30 : 10, rival: outcome === 'win' ? 10 : 30, played: ['25'], evolutions: 0 }); };
+  for (const outcome of ['win', 'win', 'win', 'loss', 'win', 'win']) play(outcome);
+  let html = view.statsView(stats, OWNED, catalog);
+  assert.equal(kpi(html, 'streak').value, '2', 'dos seguidas ahora');
+  assert.match(kpi(html, 'streak').hint, /victorias seguidas · un empate no la rompe/);
+  assert.equal(kpi(html, 'best-streak').value, '3', 'el récord fueron las tres primeras');
+  assert.match(kpi(html, 'best-streak').hint, /tu récord/);
+  play('win');
+  html = view.statsView(stats, OWNED, catalog);
+  assert.equal(kpi(html, 'streak').value, '3');
+  assert.equal(kpi(html, 'best-streak').value, '3');
+  assert.match(kpi(html, 'best-streak').hint, /La estás igualando ahora/);
+  play('win');
+  html = view.statsView(stats, OWNED, catalog);
+  assert.equal(kpi(html, 'streak').value, '4', 'la racha actual supera el récord anterior');
+  assert.equal(kpi(html, 'best-streak').value, '4', 'y el récord sube con ella');
+  play('draw');
+  html = view.statsView(stats, OWNED, catalog);
+  assert.equal(kpi(html, 'streak').value, '4', 'un empate no rompe la racha');
+  play('loss');
+  html = view.statsView(stats, OWNED, catalog);
+  assert.equal(kpi(html, 'streak').value, '0', 'una derrota sí');
+  assert.equal(kpi(html, 'best-streak').value, '4', 'pero el récord se conserva');
+});
+
+test('estadísticas: una sola victoria usa el singular y sin victorias los textos no prometen nada', () => {
+  assert.equal(view.currentStreakHint(1), 'victoria seguida · un empate no la rompe');
+  assert.equal(view.currentStreakHint(0), 'Gana la próxima para empezar una');
+  assert.equal(view.bestStreakHint(0, 0), 'Aún no has ganado ninguna partida');
+  assert.equal(view.bestStreakHint(1, 1), '¡La estás igualando ahora!');
+  assert.equal(view.bestStreakHint(0, 1), 'victoria seguida · tu récord');
+  assert.equal(view.bestStreakHint(2, 5), 'victorias seguidas · tu récord');
+  const onlyLosses = recordMatch(undefined, { at: T0, mode: 'ai', outcome: 'loss', mine: 5, rival: 20, played: ['25'], evolutions: 0 });
+  const html = view.statsView(onlyLosses, OWNED, catalog);
+  assert.equal(kpi(html, 'streak').value, '0');
+  assert.equal(kpi(html, 'best-streak').value, '0');
+  assert.match(kpi(html, 'best-streak').hint, /Aún no has ganado/);
+});
+
+test('estadísticas: los empates ocupan su fila entera y dicen qué parte de las partidas son', () => {
+  const html = view.statsView(history(), OWNED, catalog);
+  assert.match(html, /data-kpi="draws"[^>]*col-span-2/);
+  assert.match(kpi(html, 'draws').hint, /16,7 % de las partidas/, '1 empate de 6');
 });
 
 test('estadísticas: las apuestas solo aparecen si hay alguna, con las cartas ganadas y perdidas', () => {

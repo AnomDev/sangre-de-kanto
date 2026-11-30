@@ -3,6 +3,7 @@ import { COMPACT_ART_QUERY, useMediaQuery } from '../hooks/useMediaQuery.ts';
 import { pokedexId, spriteUrl } from '../game/pokemonCards.ts';
 import { typeLabel } from '../game/elements.ts';
 import type { Card } from '../game/types.ts';
+import { t } from '../i18n/index.ts';
 
 interface TypeStyle {
   readonly label: string;
@@ -15,22 +16,22 @@ interface TypeStyle {
 }
 
 const TYPE_STYLES: Readonly<Record<string, TypeStyle>> = {
-  normal: { label: 'Normal', border: 'border-slate-400/70', tint: 'from-slate-500/25', chip: 'bg-slate-500/80 text-white' },
-  fire: { label: 'Fuego', border: 'border-orange-500/80', tint: 'from-orange-500/25', chip: 'bg-orange-500/90 text-orange-950' },
-  water: { label: 'Agua', border: 'border-sky-500/80', tint: 'from-sky-500/25', chip: 'bg-sky-500/90 text-sky-950' },
-  electric: { label: 'Eléctrico', border: 'border-yellow-400/80', tint: 'from-yellow-400/25', chip: 'bg-yellow-400/90 text-yellow-950' },
-  grass: { label: 'Planta', border: 'border-green-500/80', tint: 'from-green-500/25', chip: 'bg-green-500/90 text-green-950' },
-  ice: { label: 'Hielo', border: 'border-cyan-300/80', tint: 'from-cyan-300/25', chip: 'bg-cyan-300/90 text-cyan-950' },
-  fighting: { label: 'Lucha', border: 'border-red-700/80', tint: 'from-red-700/30', chip: 'bg-red-700/90 text-white' },
-  poison: { label: 'Veneno', border: 'border-purple-500/80', tint: 'from-purple-500/25', chip: 'bg-purple-500/90 text-white' },
-  ground: { label: 'Tierra', border: 'border-amber-600/80', tint: 'from-amber-600/25', chip: 'bg-amber-600/90 text-amber-950' },
-  flying: { label: 'Volador', border: 'border-indigo-300/80', tint: 'from-indigo-300/25', chip: 'bg-indigo-300/90 text-indigo-950' },
-  psychic: { label: 'Psíquico', border: 'border-pink-400/80', tint: 'from-pink-400/25', chip: 'bg-pink-400/90 text-pink-950' },
-  bug: { label: 'Bicho', border: 'border-lime-500/80', tint: 'from-lime-500/25', chip: 'bg-lime-500/90 text-lime-950' },
-  rock: { label: 'Roca', border: 'border-stone-400/80', tint: 'from-stone-400/25', chip: 'bg-stone-400/90 text-stone-950' },
-  ghost: { label: 'Fantasma', border: 'border-violet-600/80', tint: 'from-violet-600/30', chip: 'bg-violet-600/90 text-white' },
-  dragon: { label: 'Dragón', border: 'border-indigo-500/80', tint: 'from-indigo-500/30', chip: 'bg-indigo-500/90 text-white' },
-  fairy: { label: 'Hada', border: 'border-pink-300/80', tint: 'from-pink-300/25', chip: 'bg-pink-300/90 text-pink-950' },
+  normal: { get label() { return t('Normal'); }, border: 'border-slate-400/70', tint: 'from-slate-500/25', chip: 'bg-slate-500/80 text-white' },
+  fire: { get label() { return t('Fuego'); }, border: 'border-orange-500/80', tint: 'from-orange-500/25', chip: 'bg-orange-500/90 text-orange-950' },
+  water: { get label() { return t('Agua'); }, border: 'border-sky-500/80', tint: 'from-sky-500/25', chip: 'bg-sky-500/90 text-sky-950' },
+  electric: { get label() { return t('Eléctrico'); }, border: 'border-yellow-400/80', tint: 'from-yellow-400/25', chip: 'bg-yellow-400/90 text-yellow-950' },
+  grass: { get label() { return t('Planta'); }, border: 'border-green-500/80', tint: 'from-green-500/25', chip: 'bg-green-500/90 text-green-950' },
+  ice: { get label() { return t('Hielo'); }, border: 'border-cyan-300/80', tint: 'from-cyan-300/25', chip: 'bg-cyan-300/90 text-cyan-950' },
+  fighting: { get label() { return t('Lucha'); }, border: 'border-red-700/80', tint: 'from-red-700/30', chip: 'bg-red-700/90 text-white' },
+  poison: { get label() { return t('Veneno'); }, border: 'border-purple-500/80', tint: 'from-purple-500/25', chip: 'bg-purple-500/90 text-white' },
+  ground: { get label() { return t('Tierra'); }, border: 'border-amber-600/80', tint: 'from-amber-600/25', chip: 'bg-amber-600/90 text-amber-950' },
+  flying: { get label() { return t('Volador'); }, border: 'border-indigo-300/80', tint: 'from-indigo-300/25', chip: 'bg-indigo-300/90 text-indigo-950' },
+  psychic: { get label() { return t('Psíquico'); }, border: 'border-pink-400/80', tint: 'from-pink-400/25', chip: 'bg-pink-400/90 text-pink-950' },
+  bug: { get label() { return t('Bicho'); }, border: 'border-lime-500/80', tint: 'from-lime-500/25', chip: 'bg-lime-500/90 text-lime-950' },
+  rock: { get label() { return t('Roca'); }, border: 'border-stone-400/80', tint: 'from-stone-400/25', chip: 'bg-stone-400/90 text-stone-950' },
+  ghost: { get label() { return t('Fantasma'); }, border: 'border-violet-600/80', tint: 'from-violet-600/30', chip: 'bg-violet-600/90 text-white' },
+  dragon: { get label() { return t('Dragón'); }, border: 'border-indigo-500/80', tint: 'from-indigo-500/30', chip: 'bg-indigo-500/90 text-white' },
+  fairy: { get label() { return t('Hada'); }, border: 'border-pink-300/80', tint: 'from-pink-300/25', chip: 'bg-pink-300/90 text-pink-950' },
 };
 
 const DEFAULT_STYLE: TypeStyle = { label: '', border: 'border-slate-600', tint: 'from-slate-600/20', chip: 'bg-slate-600 text-white' };

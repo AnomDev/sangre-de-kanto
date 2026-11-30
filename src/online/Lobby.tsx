@@ -15,6 +15,7 @@ import { ROOM_CODE_LENGTH, isValidRoomCode, normalizeRoomCode } from './roomCode
 import { JoinRoomError } from './roomModel.ts';
 import { createRoom, joinRoom, leaveRoomData, readBetInfo, removeLobbyEntry, watchLobby, watchRoom } from './rooms.ts';
 import type { Seat } from './seats.ts';
+import { t } from '../i18n/index.ts';
 
 export interface OnlineSession {
   readonly code: string;
@@ -39,12 +40,12 @@ interface LobbyProps {
 
 /** Mensaje comprensible para un error de Firebase o de las salas. `blocked`: el navegador bloqueó antes la conexión con Firebase. */
 export function describeOnlineError(error: unknown, blocked = false): string {
-  if (error instanceof OnlineTimeoutError) return blocked ? FIREBASE_BLOCKED_MESSAGE : `${FIREBASE_TIMEOUT_MESSAGE} [conexión: ${connectionMode() === 'longpolling' ? 'modo alternativo (long polling)' : 'WebSocket'}]`;
+  if (error instanceof OnlineTimeoutError) return blocked ? FIREBASE_BLOCKED_MESSAGE : t('{FIREBASE_TIMEOUT_MESSAGE} [conexión: {v2}]', { FIREBASE_TIMEOUT_MESSAGE: FIREBASE_TIMEOUT_MESSAGE, v2: connectionMode() === 'longpolling' ? t('modo alternativo (long polling)') : 'WebSocket' });
   if (error instanceof FirebaseNotConfiguredError || error instanceof JoinRoomError) return error.message;
   const message = error instanceof Error ? error.message : String(error);
-  if (/permission[_ ]denied/i.test(message)) return 'Firebase rechazó la operación: revisa las reglas de la base de datos (archivo database.rules.json).';
-  if (/network|offline|timeout|failed to fetch/i.test(message)) return 'No hay conexión con Firebase. Comprueba tu red e inténtalo de nuevo.';
-  return message === '' ? 'Ocurrió un error desconocido.' : message;
+  if (/permission[_ ]denied/i.test(message)) return t('Firebase rechazó la operación: revisa las reglas de la base de datos (archivo database.rules.json).');
+  if (/network|offline|timeout|failed to fetch/i.test(message)) return t('No hay conexión con Firebase. Comprueba tu red e inténtalo de nuevo.');
+  return message === '' ? t('Ocurrió un error desconocido.') : message;
 }
 
 const INPUT = 'w-full rounded-lg border border-slate-600 bg-slate-950 px-3 py-2 text-base text-slate-100 placeholder:text-slate-500 focus:border-sky-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400';
@@ -54,7 +55,7 @@ const NO_CARDS: readonly Card[] = [];
 const NO_OWNED: Owned = {};
 
 function BetBadge({ bet }: { readonly bet: Bet }) {
-  return <span data-bet-badge={bet} className={`shrink-0 rounded px-1.5 py-0.5 text-[0.65rem] font-extrabold uppercase leading-none ${BET_BADGE[bet]}`}>{bet === 0 ? 'Sin apuesta' : bet === 1 ? '1 carta' : `${bet} cartas`}</span>;
+  return <span data-bet-badge={bet} className={`shrink-0 rounded px-1.5 py-0.5 text-[0.65rem] font-extrabold uppercase leading-none ${BET_BADGE[bet]}`}>{bet === 0 ? t('Sin apuesta') : bet === 1 ? t('1 carta') : t('{bet} cartas', { bet: bet })}</span>;
 }
 
 interface OpenRoomsProps {
@@ -72,10 +73,10 @@ interface OpenRoomsProps {
 export function OpenRooms({ rooms, available, busy, listError, affords, cannotAfford, onJoin }: OpenRoomsProps) {
   return (
     <section data-open-rooms className="w-full max-w-md rounded-xl border border-slate-700 bg-slate-900/80 p-3">
-      <h2 className="text-sm font-bold">Salas abiertas</h2>
+      <h2 className="text-sm font-bold">{t('Salas abiertas')}</h2>
       {listError !== null && <p data-list-error role="alert" className="mt-1 text-xs text-amber-300">{listError}</p>}
       {rooms.length === 0 ? (
-        <p data-no-rooms className="mt-1 text-xs text-slate-400">{available ? 'Ahora mismo no hay ninguna sala abierta. Crea la tuya y espera a un rival.' : 'Sin conexión con Firebase no se pueden ver las salas.'}</p>
+        <p data-no-rooms className="mt-1 text-xs text-slate-400">{available ? t('Ahora mismo no hay ninguna sala abierta. Crea la tuya y espera a un rival.') : t('Sin conexión con Firebase no se pueden ver las salas.')}</p>
       ) : (
         <ul className="mt-2 flex max-h-56 flex-col gap-1.5 overflow-y-auto pr-1">
           {rooms.map((room) => {
@@ -84,11 +85,11 @@ export function OpenRooms({ rooms, available, busy, listError, affords, cannotAf
               <li key={room.code} data-open-room={room.code} className="flex items-center gap-2 rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5">
                 <span className="flex min-w-0 flex-1 flex-col leading-tight">
                   <span data-open-room-name className="truncate text-sm font-bold">{room.name}</span>
-                  <span className="truncate text-[0.7rem] text-slate-400">{room.hostName === '' ? 'Entrenador anónimo' : `de ${room.hostName}`}</span>
+                  <span className="truncate text-[0.7rem] text-slate-400">{room.hostName === '' ? t('Entrenador anónimo') : t('de {host}', { host: room.hostName })}</span>
                 </span>
                 <BetBadge bet={room.bet} />
-                <button type="button" data-join-open disabled={!available || busy || blockedBet} title={blockedBet ? cannotAfford(room.bet) : `Entrar en ${room.name}`} onClick={() => onJoin(room.code)} className="shrink-0 rounded-lg bg-sky-500 px-3 py-1 text-xs font-bold text-sky-950 hover:bg-sky-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:cursor-not-allowed disabled:opacity-40">
-                  Entrar
+                <button type="button" data-join-open disabled={!available || busy || blockedBet} title={blockedBet ? cannotAfford(room.bet) : t('Entrar en {name}', { name: room.name })} onClick={() => onJoin(room.code)} className="shrink-0 rounded-lg bg-sky-500 px-3 py-1 text-xs font-bold text-sky-950 hover:bg-sky-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:cursor-not-allowed disabled:opacity-40">
+                  {t('Entrar')}
                 </button>
               </li>
             );
@@ -149,9 +150,9 @@ export function Lobby({ collection, catalog = NO_CARDS, owned = NO_OWNED, myDeck
     void prepareConnection().then(() => {
       if (cancelled) return;
       try {
-        stop = watchLobby(playerId, (rooms) => { setOpenRooms(rooms); setListError(null); }, () => setListError('No se pudo leer la lista de salas abiertas.'));
+        stop = watchLobby(playerId, (rooms) => { setOpenRooms(rooms); setListError(null); }, () => setListError(t('No se pudo leer la lista de salas abiertas.')));
       } catch {
-        setListError('No se pudo leer la lista de salas abiertas.');
+        setListError(t('No se pudo leer la lista de salas abiertas.'));
       }
     });
     return () => {
@@ -167,8 +168,8 @@ export function Lobby({ collection, catalog = NO_CARDS, owned = NO_OWNED, myDeck
     return dealOpeningHand(deck);
   };
 
-  const cannotAfford = (value: Bet): string => `No puedes aceptar una apuesta de ${value} ${value === 1 ? 'carta' : 'cartas'}: sin quedarte sin mazo solo puedes perder ${giveable}.`;
-  const NOT_SYNCED = 'Tu colección todavía no se ha guardado en tu cuenta (sin conexión o con un error). Para apostar hace falta que esté guardada: inténtalo de nuevo en unos segundos.';
+  const cannotAfford = (value: Bet): string => t('No puedes aceptar una apuesta de {value} {v2}: sin quedarte sin mazo solo puedes perder {giveable}.', { value: value, v2: value === 1 ? t('carta') : t('cartas'), giveable: giveable });
+  const NOT_SYNCED = t('Tu colección todavía no se ha guardado en tu cuenta (sin conexión o con un error). Para apostar hace falta que esté guardada: inténtalo de nuevo en unos segundos.');
   /** Con apuesta, la colección que se pone en juego tiene que estar ya en la nube. */
   const synced = async (value: Bet): Promise<boolean> => value === 0 || ensureSynced === undefined || (await ensureSynced());
 
@@ -201,7 +202,7 @@ export function Lobby({ collection, catalog = NO_CARDS, owned = NO_OWNED, myDeck
             stopWatch.current?.();
             stopWatch.current = null;
             setWaiting(null);
-            setError('La sala se ha cerrado.');
+            setError(t('La sala se ha cerrado.'));
           } else if (room.status === 'playing' && room.guestId !== null) {
             stopWatch.current?.();
             stopWatch.current = null;
@@ -281,7 +282,7 @@ export function Lobby({ collection, catalog = NO_CARDS, owned = NO_OWNED, myDeck
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1800);
     } catch {
-      setError('No se pudo copiar automáticamente: selecciona el código y cópialo a mano.');
+      setError(t('No se pudo copiar automáticamente: selecciona el código y cópialo a mano.'));
     }
   };
 
@@ -294,14 +295,14 @@ export function Lobby({ collection, catalog = NO_CARDS, owned = NO_OWNED, myDeck
     <main data-lobby className="app-root app-bg flex w-full flex-col items-center gap-3 overflow-auto px-4 py-5 text-slate-100">
       <header className="flex w-full max-w-md items-center gap-2">
         <div className="min-w-0 flex-1">
-          <h1 className="truncate text-xl font-extrabold tracking-tight">Multijugador online</h1>
-          <p className="text-xs text-slate-400">Partida 1 contra 1: entra en una sala abierta, crea la tuya o usa un código.</p>
+          <h1 className="truncate text-xl font-extrabold tracking-tight">{t('Multijugador online')}</h1>
+          <p className="text-xs text-slate-400">{t('Partida 1 contra 1: entra en una sala abierta, crea la tuya o usa un código.')}</p>
         </div>
         <button type="button" data-lobby-deck onClick={() => { setTrainerName(name); cancelWaiting(); onOpenDeckBuilder(); }} className="shrink-0 rounded-lg border border-slate-600 bg-slate-900 px-2.5 py-1.5 text-xs font-semibold hover:border-slate-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-white">
-          ▤ Mi mazo
+          {t('▤ Mi mazo')}
         </button>
         <button type="button" data-lobby-back onClick={back} className="shrink-0 rounded-lg border border-slate-600 bg-slate-900 px-2.5 py-1.5 text-xs font-semibold hover:border-slate-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-white">
-          Volver
+          {t('Volver')}
         </button>
       </header>
 
@@ -309,7 +310,7 @@ export function Lobby({ collection, catalog = NO_CARDS, owned = NO_OWNED, myDeck
 
       {!available && (
         <p data-not-configured role="alert" className="w-full max-w-md rounded-lg border border-amber-400/60 bg-amber-950/40 px-3 py-2 text-sm text-amber-200">
-          Multijugador no configurado. Copia <code>.env.example</code> como <code>.env</code>, pega las credenciales de tu proyecto de Firebase y vuelve a compilar (<code>npm run build</code>).
+          {t('Multijugador no configurado. Copia {example} como {env}, pega las credenciales de tu proyecto de Firebase y vuelve a compilar ({command}).', { example: '.env.example', env: '.env', command: 'npm run build' })}
         </p>
       )}
 
@@ -326,18 +327,18 @@ export function Lobby({ collection, catalog = NO_CARDS, owned = NO_OWNED, myDeck
       )}
 
       <section className="w-full max-w-md rounded-xl border border-slate-700 bg-slate-900/80 p-3">
-        <label htmlFor="trainer-name" className="text-xs font-semibold uppercase tracking-wider text-slate-400">Nombre de entrenador (opcional)</label>
+        <label htmlFor="trainer-name" className="text-xs font-semibold uppercase tracking-wider text-slate-400">{t('Nombre de entrenador (opcional)')}</label>
         <input id="trainer-name" data-trainer-name className={`${INPUT} mt-1`} value={name} maxLength={20} placeholder="Ash" autoComplete="nickname" disabled={waiting !== null} onChange={(event) => setName(event.target.value)} />
-        <p className="mt-1 text-xs text-slate-500">{myDeck === null ? 'Jugarás con un mazo aleatorio de tus cartas.' : 'Jugarás con tu mazo guardado.'}</p>
+        <p className="mt-1 text-xs text-slate-500">{myDeck === null ? t('Jugarás con un mazo aleatorio de tus cartas.') : t('Jugarás con tu mazo guardado.')}</p>
       </section>
 
       {confirming !== null && (
-        <section data-confirm-bet role="alertdialog" aria-label="Confirmar apuesta" className="w-full max-w-md rounded-xl border-2 border-amber-400 bg-amber-950/30 p-3">
-          <p className="text-sm font-bold text-amber-200">«{confirming.title}» tiene una apuesta de {confirming.bet} {confirming.bet === 1 ? 'carta' : 'cartas'}</p>
-          <p className="mt-1 text-xs text-slate-300">Si pierdes, tu rival elegirá {confirming.bet === 1 ? '1 carta' : `${confirming.bet} cartas`} de tu colección y se las llevará. Si ganas, las eliges tú de la suya. Abandonar la partida cuenta como perderla. Un empate no cuesta nada.</p>
+        <section data-confirm-bet role="alertdialog" aria-label={t('Confirmar apuesta')} className="w-full max-w-md rounded-xl border-2 border-amber-400 bg-amber-950/30 p-3">
+          <p className="text-sm font-bold text-amber-200">{t('«{title}» tiene una apuesta de {bet} {v3}', { title: confirming.title, bet: confirming.bet, v3: confirming.bet === 1 ? t('carta') : t('cartas') })}</p>
+          <p className="mt-1 text-xs text-slate-300">{t('Si pierdes, tu rival elegirá {v1} de tu colección y se las llevará. Si ganas, las eliges tú de la suya. Abandonar la partida cuenta como perderla. Un empate no cuesta nada.', { v1: confirming.bet === 1 ? t('1 carta') : t('{bet} cartas', { bet: confirming.bet }) })}</p>
           <div className="mt-2 flex gap-2">
-            <button type="button" data-confirm-yes disabled={busy !== null} onClick={() => { const target = confirming; setConfirming(null); void enter(target.code, target.bet); }} className={`${PRIMARY} bg-amber-400 text-amber-950 hover:bg-amber-300`}>Entrar y apostar</button>
-            <button type="button" data-confirm-no onClick={() => setConfirming(null)} className={`${PRIMARY} border border-slate-500 text-slate-200 hover:border-slate-300`}>Cancelar</button>
+            <button type="button" data-confirm-yes disabled={busy !== null} onClick={() => { const target = confirming; setConfirming(null); void enter(target.code, target.bet); }} className={`${PRIMARY} bg-amber-400 text-amber-950 hover:bg-amber-300`}>{t('Entrar y apostar')}</button>
+            <button type="button" data-confirm-no onClick={() => setConfirming(null)} className={`${PRIMARY} border border-slate-500 text-slate-200 hover:border-slate-300`}>{t('Cancelar')}</button>
           </div>
         </section>
       )}
@@ -345,60 +346,60 @@ export function Lobby({ collection, catalog = NO_CARDS, owned = NO_OWNED, myDeck
       {waiting !== null ? (
         <section data-waiting className="w-full max-w-md rounded-xl border-2 border-sky-500 bg-sky-950/40 p-4 text-center">
           <p className="flex items-center justify-center gap-2 text-sm font-bold text-slate-100"><span data-waiting-title className="truncate">{waiting.title}</span><BetBadge bet={waiting.bet} /></p>
-          <p className="mt-1 text-sm text-slate-300">{waiting.isPublic ? 'Tu sala aparece en la lista de salas abiertas. También puedes pasar este código:' : 'Sala privada: comparte este código con tu rival:'}</p>
-          <p data-room-code aria-label={`Código de sala ${waiting.code.split('').join(' ')}`} className="my-2 select-all font-mono text-5xl font-black tracking-[0.25em] text-sky-300">{waiting.code}</p>
+          <p className="mt-1 text-sm text-slate-300">{waiting.isPublic ? t('Tu sala aparece en la lista de salas abiertas. También puedes pasar este código:') : t('Sala privada: comparte este código con tu rival:')}</p>
+          <p data-room-code aria-label={t('Código de sala {v1}', { v1: waiting.code.split('').join(' ') })} className="my-2 select-all font-mono text-5xl font-black tracking-[0.25em] text-sky-300">{waiting.code}</p>
           <div className="flex justify-center gap-2">
             <button type="button" data-copy-code onClick={() => void copy(waiting.code)} className={`${PRIMARY} bg-sky-500 text-sky-950 hover:bg-sky-400`}>
-              {copied ? '¡Copiado!' : 'Copiar código'}
+              {copied ? t('¡Copiado!') : t('Copiar código')}
             </button>
             <button type="button" data-cancel-room onClick={cancelWaiting} className={`${PRIMARY} border border-slate-500 text-slate-200 hover:border-slate-300`}>
-              Cancelar
+              {t('Cancelar')}
             </button>
           </div>
-          <p role="status" className="mt-3 animate-pulse text-sm text-slate-300">Esperando a que se una tu rival…</p>
+          <p role="status" className="mt-3 animate-pulse text-sm text-slate-300">{t('Esperando a que se una tu rival…')}</p>
         </section>
       ) : (
         <>
           <OpenRooms rooms={openRooms} available={available} busy={busy !== null} listError={listError} affords={affords} cannotAfford={cannotAfford} onJoin={(code) => void requestJoin(code)} />
 
           <section className="w-full max-w-md rounded-xl border border-slate-700 bg-slate-900/80 p-3">
-            <h2 className="text-sm font-bold">Crear sala</h2>
-            <p className="mb-2 text-xs text-slate-400">Serás el Jugador 1 (azul). Tu rival entra desde la lista de salas abiertas o con el código.</p>
-            <label htmlFor="room-name" className="text-xs font-semibold uppercase tracking-wider text-slate-400">Nombre de la sala (opcional)</label>
-            <input id="room-name" data-room-name className={`${INPUT} mt-1`} value={roomName} maxLength={ROOM_NAME_MAX} placeholder="Revancha de Kanto" autoComplete="off" onChange={(event) => setRoomName(event.target.value)} />
+            <h2 className="text-sm font-bold">{t('Crear sala')}</h2>
+            <p className="mb-2 text-xs text-slate-400">{t('Serás el Jugador 1 (azul). Tu rival entra desde la lista de salas abiertas o con el código.')}</p>
+            <label htmlFor="room-name" className="text-xs font-semibold uppercase tracking-wider text-slate-400">{t('Nombre de la sala (opcional)')}</label>
+            <input id="room-name" data-room-name className={`${INPUT} mt-1`} value={roomName} maxLength={ROOM_NAME_MAX} placeholder={t('Revancha de Kanto')} autoComplete="off" onChange={(event) => setRoomName(event.target.value)} />
             <fieldset className="mt-2">
-              <legend className="text-xs font-semibold uppercase tracking-wider text-slate-400">Apuesta</legend>
-              <div className="mt-1 flex gap-1.5" role="radiogroup" aria-label="Apuesta">
+              <legend className="text-xs font-semibold uppercase tracking-wider text-slate-400">{t('Apuesta')}</legend>
+              <div className="mt-1 flex gap-1.5" role="radiogroup" aria-label={t('Apuesta')}>
                 {BET_OPTIONS.map((option) => {
                   const ok = affords(option);
                   return (
                     <button key={option} type="button" role="radio" aria-checked={bet === option} data-bet-option={option} disabled={!ok} title={ok ? betLabel(option) : cannotAfford(option)} onClick={() => setBet(option)} className={`flex-1 rounded-lg border px-2 py-1.5 text-xs font-bold focus:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:cursor-not-allowed disabled:opacity-40 ${bet === option ? 'border-amber-400 bg-amber-900/40 text-amber-200' : 'border-slate-600 bg-slate-950 text-slate-300 hover:border-slate-300'}`}>
-                      {option === 0 ? 'Sin apuesta' : option === 1 ? '1 carta' : `${option} cartas`}
+                      {option === 0 ? t('Sin apuesta') : option === 1 ? t('1 carta') : t('{option} cartas', { option: option })}
                     </button>
                   );
                 })}
               </div>
               <p data-bet-help className="mt-1 text-[0.7rem] text-slate-400">
-                {bet === 0 ? 'Se juega solo por el premio de siempre.' : `Quien pierda entrega ${bet === 1 ? '1 carta' : `${bet} cartas`} y las elige el ganador entre las que pueda dar sin quedarse sin mazo. Abandonar cuenta como perder; empatar no cuesta nada.`}
-                {catalog.length > 0 && giveable < 5 ? ` Con tu colección puedes perder como máximo ${giveable}.` : ''}
+                {bet === 0 ? t('Se juega solo por el premio de siempre.') : t('Quien pierda entrega {v1} y las elige el ganador entre las que pueda dar sin quedarse sin mazo. Abandonar cuenta como perder; empatar no cuesta nada.', { v1: bet === 1 ? t('1 carta') : t('{bet} cartas', { bet: bet }) })}
+                {catalog.length > 0 && giveable < 5 ? t(' Con tu colección puedes perder como máximo {giveable}.', { giveable: giveable }) : ''}
               </p>
             </fieldset>
             <label className="mt-2 flex items-center gap-2 text-sm text-slate-200">
               <input type="checkbox" data-room-public checked={isPublic} onChange={(event) => setIsPublic(event.target.checked)} className="h-4 w-4 accent-sky-400" />
-              Mostrar en la lista de salas abiertas
+              {t('Mostrar en la lista de salas abiertas')}
             </label>
             <button type="button" data-create-room disabled={!available || busy !== null} onClick={() => void create()} className={`${PRIMARY} mt-3 w-full bg-emerald-500 text-emerald-950 hover:bg-emerald-400`}>
-              {busy === 'create' ? 'Creando…' : 'Crear sala'}
+              {busy === 'create' ? t('Creando…') : t('Crear sala')}
             </button>
           </section>
 
           <form onSubmit={join} className="w-full max-w-md rounded-xl border border-slate-700 bg-slate-900/80 p-3">
-            <h2 className="text-sm font-bold">Unirse con un código</h2>
-            <p className="mb-2 text-xs text-slate-400">Serás el Jugador 2 (rojo). Escribe el código de {ROOM_CODE_LENGTH} caracteres que te han pasado (sirve también para salas privadas).</p>
+            <h2 className="text-sm font-bold">{t('Unirse con un código')}</h2>
+            <p className="mb-2 text-xs text-slate-400">{t('Serás el Jugador 2 (rojo). Escribe el código de {ROOM_CODE_LENGTH} caracteres que te han pasado (sirve también para salas privadas).', { ROOM_CODE_LENGTH: ROOM_CODE_LENGTH })}</p>
             <div className="flex gap-2">
               <input
                 data-join-code
-                aria-label="Código de sala"
+                aria-label={t('Código de sala')}
                 className={`${INPUT} font-mono uppercase tracking-[0.3em]`}
                 value={joinCode}
                 maxLength={ROOM_CODE_LENGTH + 2}
@@ -409,7 +410,7 @@ export function Lobby({ collection, catalog = NO_CARDS, owned = NO_OWNED, myDeck
                 onChange={(event) => setJoinCode(normalizeRoomCode(event.target.value))}
               />
               <button type="submit" data-join-room disabled={!available || busy !== null || joinCode.length !== ROOM_CODE_LENGTH} className={`${PRIMARY} shrink-0 bg-sky-500 text-sky-950 hover:bg-sky-400`}>
-                {busy === 'join' ? 'Entrando…' : 'Unirse'}
+                {busy === 'join' ? t('Entrando…') : t('Unirse')}
               </button>
             </div>
           </form>

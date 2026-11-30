@@ -2,6 +2,7 @@ import { COLLECTION_STORAGE_KEY, initialCollection, parseCollection } from './co
 import type { CollectionState, CollectionStorage } from './collection.ts';
 import { fingerprint, fromCloud, planInitialSync } from './cloudCollection.ts';
 import type { Card } from './types.ts';
+import { t } from '../i18n/index.ts';
 
 /** Estado de la copia en la nube: `local` (modo invitado, no hay nube), `saving`, `synced` o `error` (no se pudo guardar; se reintenta con el siguiente cambio). */
 export type SyncStatus = 'local' | 'saving' | 'synced' | 'error';
@@ -104,9 +105,9 @@ export class CloudSync {
       const plan = planInitialSync({ cloud, cache: local, guest: readLocal(catalog, guest), initial });
       const changed = fingerprint(plan.state) !== fingerprint(before);
       if (changed) onAdopt(plan.state);
-      if (raw !== null && raw !== undefined && cloud === null) onNotice('Los datos de tu cuenta no eran válidos y se han restablecido.');
-      else if (plan.source === 'guest') onNotice('Se ha subido a tu cuenta la colección que tenías en este navegador.');
-      else if (!first && plan.source === 'cloud' && changed) onNotice('Se ha cargado tu colección de la cuenta: lo que conseguiste sin conexión no se pudo guardar.');
+      if (raw !== null && raw !== undefined && cloud === null) onNotice(t('Los datos de tu cuenta no eran válidos y se han restablecido.'));
+      else if (plan.source === 'guest') onNotice(t('Se ha subido a tu cuenta la colección que tenías en este navegador.'));
+      else if (!first && plan.source === 'cloud' && changed) onNotice(t('Se ha cargado tu colección de la cuenta: lo que conseguiste sin conexión no se pudo guardar.'));
       this.needsUpload = plan.upload;
       this.connected = true;
       if (this.stopWatch === null) this.stopWatch = backend.watch(uid, (remoteRaw) => this.onRemote(remoteRaw));
@@ -125,8 +126,8 @@ export class CloudSync {
       this.options.onStatus('error');
       this.options.onNotice(
         isPermissionDenied(this.failure)
-          ? 'Firebase no deja leer ni guardar tu cuenta: faltan por publicar las reglas nuevas (database.rules.json) en Realtime Database > Reglas. Mientras tanto juegas con la copia de este navegador.'
-          : 'No se pudo conectar con tu cuenta: juegas con la copia de este navegador. Lo que consigas ahora no se guardará en la cuenta hasta que haya conexión.',
+          ? t('Firebase no deja leer ni guardar tu cuenta: faltan por publicar las reglas nuevas (database.rules.json) en Realtime Database > Reglas. Mientras tanto juegas con la copia de este navegador.')
+          : t('No se pudo conectar con tu cuenta: juegas con la copia de este navegador. Lo que consigas ahora no se guardará en la cuenta hasta que haya conexión.'),
       );
       this.options.onReady();
       return;
@@ -139,7 +140,7 @@ export class CloudSync {
     const remote = fromCloud(raw, this.options.catalog);
     if (remote === null || this.pending > 0 || fingerprint(remote) === fingerprint(this.options.getLatest())) return;
     this.options.onAdopt(remote);
-    this.options.onNotice('Tu colección se ha actualizado desde otro dispositivo.');
+    this.options.onNotice(t('Tu colección se ha actualizado desde otro dispositivo.'));
   }
 
   /**
@@ -151,7 +152,7 @@ export class CloudSync {
     this.options.onStatus('saving');
     const run = async (): Promise<boolean> => {
       try {
-        if (!this.connected && !(await this.attemptConnect(false))) throw new Error('sin lectura previa de la nube');
+        if (!this.connected && !(await this.attemptConnect(false))) throw new Error(t('sin lectura previa de la nube'));
         await this.limit(this.options.backend.write(this.options.uid, this.options.getLatest()));
         this.pending -= 1;
         if (this.pending === 0) this.options.onStatus('synced');

@@ -5,6 +5,7 @@ import { tradeValue } from '../game/trade.ts';
 import type { Card } from '../game/types.ts';
 import type { BetPhase } from '../online/betFlow.ts';
 import { CardImage, typeStyle } from './cardArt.tsx';
+import { t } from '../i18n/index.ts';
 
 export interface BetPanelProps {
   readonly phase: Exclude<BetPhase, 'none' | 'undecided'>;
@@ -31,7 +32,7 @@ export interface BetPanelProps {
 }
 
 const BUTTON = 'rounded-lg px-3 py-1.5 text-sm font-bold focus:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:cursor-not-allowed disabled:opacity-40';
-const cards = (n: number): string => `${n} ${n === 1 ? 'carta' : 'cartas'}`;
+const cards = (n: number): string => `${n} ${n === 1 ? t('carta') : t('cartas')}`;
 
 function Pawns({ cost }: { readonly cost: number }) {
   return (
@@ -75,9 +76,9 @@ function Chooser({ bet, rivalName, catalog, pool, required, working, error, onSu
     return (
       <>
         <p data-bet-note className="text-sm text-slate-300">
-          {pool === null ? `No se pudo leer la colección de ${rivalName}, así que no hay cartas que cobrar.` : `${rivalName} no tiene cartas que pueda entregar sin quedarse sin mazo: no hay nada que cobrar.`}
+          {pool === null ? t('No se pudo leer la colección de {rivalName}, así que no hay cartas que cobrar.', { rivalName: rivalName }) : t('{rivalName} no tiene cartas que pueda entregar sin quedarse sin mazo: no hay nada que cobrar.', { rivalName: rivalName })}
         </p>
-        <div className="flex justify-center"><button type="button" data-bet-close onClick={onClose} className={`${BUTTON} bg-slate-700 text-white hover:bg-slate-600`}>Cerrar</button></div>
+        <div className="flex justify-center"><button type="button" data-bet-close onClick={onClose} className={`${BUTTON} bg-slate-700 text-white hover:bg-slate-600`}>{t('Cerrar')}</button></div>
       </>
     );
   }
@@ -108,10 +109,10 @@ function Chooser({ bet, rivalName, catalog, pool, required, working, error, onSu
   };
   return (
     <>
-      <p className="text-sm text-slate-300">Elige <span data-bet-required className="font-bold text-amber-300">{cards(required)}</span> de la colección de {rivalName}. Se las llevarás a tu colección.</p>
+      <p className="text-sm text-slate-300">{t('Elige')}{' '}<span data-bet-required className="font-bold text-amber-300">{cards(required)}</span>{' '}{t('de la colección de {rivalName}. Se las llevarás a tu colección.', { rivalName: rivalName })}</p>
       <div className="flex items-center justify-between gap-2 text-xs">
-        <span data-bet-count className={`font-bold tabular-nums ${chosen === required ? 'text-emerald-300' : 'text-slate-200'}`}>{chosen}/{required} elegidas</span>
-        <button type="button" data-bet-best onClick={best} className="rounded-lg border border-slate-600 bg-slate-900 px-2.5 py-1 font-semibold text-slate-200 hover:border-slate-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-white">Elegir las mejores</button>
+        <span data-bet-count className={`font-bold tabular-nums ${chosen === required ? 'text-emerald-300' : 'text-slate-200'}`}>{t('{chosen}/{required} elegidas', { chosen: chosen, required: required })}</span>
+        <button type="button" data-bet-best onClick={best} className="rounded-lg border border-slate-600 bg-slate-900 px-2.5 py-1 font-semibold text-slate-200 hover:border-slate-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-white">{t('Elegir las mejores')}</button>
       </div>
       <ul data-bet-pool className="grid max-h-[46dvh] gap-1.5 overflow-y-auto pr-1 [grid-template-columns:repeat(auto-fill,minmax(5.4rem,1fr))]">
         {available.map((card) => {
@@ -127,9 +128,9 @@ function Chooser({ bet, rivalName, catalog, pool, required, working, error, onSu
               <span className="max-w-full truncate text-[0.65rem] font-bold leading-tight">{card.name}</span>
               <span className="flex items-center gap-1 text-[0.6rem] text-slate-400"><Pawns cost={card.cost} /> {card.power}</span>
               <span className="flex items-center gap-1">
-                <button type="button" onClick={() => change(card.id, -1)} disabled={taken === 0} aria-label={`Quitar una copia de ${card.name}`} className="h-5 w-5 rounded bg-slate-800 text-xs font-bold leading-none text-slate-200 hover:bg-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:cursor-not-allowed disabled:opacity-30">−</button>
+                <button type="button" onClick={() => change(card.id, -1)} disabled={taken === 0} aria-label={t('Quitar una copia de {name}', { name: card.name })} className="h-5 w-5 rounded bg-slate-800 text-xs font-bold leading-none text-slate-200 hover:bg-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:cursor-not-allowed disabled:opacity-30">−</button>
                 <span className="w-3 text-center text-xs font-bold tabular-nums text-emerald-300">{taken}</span>
-                <button type="button" onClick={() => change(card.id, 1)} disabled={!addable} aria-label={`Elegir una copia de ${card.name}`} className="h-5 w-5 rounded bg-emerald-600 text-xs font-bold leading-none text-white hover:bg-emerald-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:cursor-not-allowed disabled:opacity-30">+</button>
+                <button type="button" onClick={() => change(card.id, 1)} disabled={!addable} aria-label={t('Elegir una copia de {name}', { name: card.name })} className="h-5 w-5 rounded bg-emerald-600 text-xs font-bold leading-none text-white hover:bg-emerald-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:cursor-not-allowed disabled:opacity-30">+</button>
               </span>
             </li>
           );
@@ -138,8 +139,8 @@ function Chooser({ bet, rivalName, catalog, pool, required, working, error, onSu
       {(message ?? error) !== null && <p role="alert" data-bet-error className="rounded-lg border border-red-400/60 bg-red-950/50 px-2 py-1 text-xs text-red-200">{message ?? error}</p>}
       {!check.ok && chosen > 0 && message === null && <p data-bet-hint className="text-xs text-slate-400">{check.message}</p>}
       <div className="flex justify-center gap-2">
-        <button type="button" data-bet-later onClick={onClose} className={`${BUTTON} border border-slate-600 bg-slate-900 text-slate-200 hover:border-slate-300`}>Ahora no</button>
-        <button type="button" data-bet-confirm disabled={!check.ok || working} onClick={() => void confirm()} className={`${BUTTON} bg-emerald-500 text-emerald-950 hover:bg-emerald-400`}>{working ? 'Enviando…' : 'Llevármelas'}</button>
+        <button type="button" data-bet-later onClick={onClose} className={`${BUTTON} border border-slate-600 bg-slate-900 text-slate-200 hover:border-slate-300`}>{t('Ahora no')}</button>
+        <button type="button" data-bet-confirm disabled={!check.ok || working} onClick={() => void confirm()} className={`${BUTTON} bg-emerald-500 text-emerald-950 hover:bg-emerald-400`}>{working ? t('Enviando…') : t('Llevármelas')}</button>
       </div>
     </>
   );
@@ -151,42 +152,42 @@ function Chooser({ bet, rivalName, catalog, pool, required, working, error, onSu
  */
 export function BetPanel(props: BetPanelProps) {
   const { phase, bet, rivalName, catalog, picks, given, forfeit, iWon, onClose, onLeave } = props;
-  const title = phase === 'draw' ? 'Empate: nadie pierde cartas' : phase === 'choose' ? '¡Ganas la apuesta!' : phase === 'waiting' ? 'Pierdes la apuesta' : iWon ? '¡Te llevas las cartas!' : 'Has entregado tus cartas';
+  const title = phase === 'draw' ? t('Empate: nadie pierde cartas') : phase === 'choose' ? t('¡Ganas la apuesta!') : phase === 'waiting' ? t('Pierdes la apuesta') : iWon ? t('¡Te llevas las cartas!') : t('Has entregado tus cartas');
   const shown = phase === 'done' ? (iWon ? picks : given !== null && Object.keys(given).length > 0 ? given : picks) : null;
   return (
-    <div data-bet-panel data-bet-phase={phase} role="dialog" aria-modal="true" aria-label="Apuesta" className="fixed inset-0 z-[60] flex items-center justify-center bg-black/75 p-3">
+    <div data-bet-panel data-bet-phase={phase} role="dialog" aria-modal="true" aria-label={t('Apuesta')} className="fixed inset-0 z-[60] flex items-center justify-center bg-black/75 p-3">
       <div className="flex max-h-full w-full max-w-xl flex-col gap-2.5 overflow-y-auto rounded-2xl border-2 border-amber-300 bg-slate-950 p-4 text-slate-100 shadow-2xl">
         <div className="text-center">
-          <p className="text-[0.65rem] font-extrabold uppercase tracking-widest text-amber-300">{bet === 1 ? 'Apuesta de 1 carta' : `Apuesta de ${bet} cartas`}</p>
+          <p className="text-[0.65rem] font-extrabold uppercase tracking-widest text-amber-300">{bet === 1 ? t('Apuesta de 1 carta') : t('Apuesta de {bet} cartas', { bet: bet })}</p>
           <h2 data-bet-title className="text-xl font-black">{title}</h2>
-          {forfeit !== null && <p data-bet-forfeit className="text-xs text-slate-400">{forfeit === 'me' ? 'Abandonaste la partida.' : `${rivalName} abandonó la partida.`}</p>}
+          {forfeit !== null && <p data-bet-forfeit className="text-xs text-slate-400">{forfeit === 'me' ? t('Abandonaste la partida.') : t('{rivalName} abandonó la partida.', { rivalName: rivalName })}</p>}
         </div>
         {phase === 'choose' && <Chooser {...props} />}
         {phase === 'waiting' && (
           <>
             <p data-bet-note className="text-center text-sm text-slate-300">
-              {rivalName} está eligiendo {cards(bet)} de tu colección. Las perderás en cuanto elija, aunque no estés delante: se te descontarán la próxima vez que abras el multijugador.
+              {t('{rivalName} está eligiendo {v2} de tu colección. Las perderás en cuanto elija, aunque no estés delante: se te descontarán la próxima vez que abras el multijugador.', { rivalName: rivalName, v2: cards(bet) })}
             </p>
-            <p className="animate-pulse text-center text-xs text-slate-400">Esperando su elección…</p>
+            <p className="animate-pulse text-center text-xs text-slate-400">{t('Esperando su elección…')}</p>
             <div className="flex justify-center gap-2">
-              <button type="button" data-bet-close onClick={onClose} className={`${BUTTON} bg-slate-700 text-white hover:bg-slate-600`}>Cerrar</button>
-              {forfeit === 'me' && <button type="button" data-bet-leave onClick={onLeave} className={`${BUTTON} border border-slate-600 bg-slate-900 text-slate-200 hover:border-slate-300`}>Volver al lobby</button>}
+              <button type="button" data-bet-close onClick={onClose} className={`${BUTTON} bg-slate-700 text-white hover:bg-slate-600`}>{t('Cerrar')}</button>
+              {forfeit === 'me' && <button type="button" data-bet-leave onClick={onLeave} className={`${BUTTON} border border-slate-600 bg-slate-900 text-slate-200 hover:border-slate-300`}>{t('Volver al lobby')}</button>}
             </div>
           </>
         )}
         {phase === 'draw' && (
           <>
-            <p data-bet-note className="text-center text-sm text-slate-300">La partida terminó en empate: ninguno de los dos entrega cartas.</p>
-            <div className="flex justify-center"><button type="button" data-bet-close onClick={onClose} className={`${BUTTON} bg-slate-700 text-white hover:bg-slate-600`}>Cerrar</button></div>
+            <p data-bet-note className="text-center text-sm text-slate-300">{t('La partida terminó en empate: ninguno de los dos entrega cartas.')}</p>
+            <div className="flex justify-center"><button type="button" data-bet-close onClick={onClose} className={`${BUTTON} bg-slate-700 text-white hover:bg-slate-600`}>{t('Cerrar')}</button></div>
           </>
         )}
         {phase === 'done' && (
           <>
-            {shown !== null && Object.keys(shown).length > 0 ? <CardList ids={shown} catalog={catalog} tone={iWon ? 'shadow-[0_0_12px_rgba(52,211,153,0.5)]' : 'opacity-80'} /> : <p data-bet-note className="text-center text-sm text-slate-300">No se pudo traspasar ninguna carta.</p>}
-            {!iWon && given !== null && picks !== null && pickCount(given) < pickCount(picks) && <p data-bet-partial className="text-center text-xs text-amber-300">Solo se pudieron entregar {cards(pickCount(given))} de las {pickCount(picks)} elegidas: ya no tenías las demás.</p>}
+            {shown !== null && Object.keys(shown).length > 0 ? <CardList ids={shown} catalog={catalog} tone={iWon ? 'shadow-[0_0_12px_rgba(52,211,153,0.5)]' : 'opacity-80'} /> : <p data-bet-note className="text-center text-sm text-slate-300">{t('No se pudo traspasar ninguna carta.')}</p>}
+            {!iWon && given !== null && picks !== null && pickCount(given) < pickCount(picks) && <p data-bet-partial className="text-center text-xs text-amber-300">{t('Solo se pudieron entregar {v1} de las {v2} elegidas: ya no tenías las demás.', { v1: cards(pickCount(given)), v2: pickCount(picks) })}</p>}
             <div className="flex justify-center gap-2">
-              <button type="button" data-bet-close onClick={onClose} className={`${BUTTON} bg-slate-700 text-white hover:bg-slate-600`}>Cerrar</button>
-              {forfeit !== null && <button type="button" data-bet-leave onClick={onLeave} className={`${BUTTON} border border-slate-600 bg-slate-900 text-slate-200 hover:border-slate-300`}>Volver al lobby</button>}
+              <button type="button" data-bet-close onClick={onClose} className={`${BUTTON} bg-slate-700 text-white hover:bg-slate-600`}>{t('Cerrar')}</button>
+              {forfeit !== null && <button type="button" data-bet-leave onClick={onLeave} className={`${BUTTON} border border-slate-600 bg-slate-900 text-slate-200 hover:border-slate-300`}>{t('Volver al lobby')}</button>}
             </div>
           </>
         )}

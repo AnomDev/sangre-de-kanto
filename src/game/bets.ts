@@ -4,6 +4,7 @@ import { DECK_COMPOSITION } from './pokemonCards.ts';
 import type { CollectionState } from './collection.ts';
 import { recordBet } from './stats.ts';
 import type { Card } from './types.ts';
+import { t } from '../i18n/index.ts';
 
 /** Apuestas posibles de una sala: sin apuesta, una carta o cinco. Las elige quien crea la sala. */
 export const BET_OPTIONS = [0, 1, 5] as const;
@@ -11,7 +12,7 @@ export type Bet = (typeof BET_OPTIONS)[number];
 
 export const isBet = (value: unknown): value is Bet => typeof value === 'number' && (BET_OPTIONS as readonly number[]).includes(value);
 
-export const betLabel = (bet: Bet): string => (bet === 0 ? 'Sin apuesta' : bet === 1 ? 'Apuesta: 1 carta' : `Apuesta: ${bet} cartas`);
+export const betLabel = (bet: Bet): string => (bet === 0 ? t('Sin apuesta') : bet === 1 ? t('Apuesta: 1 carta') : t('Apuesta: {bet} cartas', { bet: bet }));
 
 /** Cartas elegidas: número de Pokédex -> copias. */
 export type Picks = Readonly<Record<string, number>>;
@@ -72,14 +73,14 @@ export type PicksCheck = { readonly ok: true } | { readonly ok: false; readonly 
 export function validatePicks(owned: Owned, catalog: readonly Card[], picks: Picks, bet: Bet): PicksCheck {
   const known = new Set(catalog.map((card) => card.id));
   for (const [id, count] of Object.entries(picks)) {
-    if (!known.has(id) || !Number.isInteger(count) || count < 1) return { ok: false, message: 'La elección no es válida.' };
-    if (count > (owned[id] ?? 0)) return { ok: false, message: 'Has elegido una carta que tu rival no tiene.' };
+    if (!known.has(id) || !Number.isInteger(count) || count < 1) return { ok: false, message: t('La elección no es válida.') };
+    if (count > (owned[id] ?? 0)) return { ok: false, message: t('Has elegido una carta que tu rival no tiene.') };
   }
   const need = requiredPicks(owned, catalog, bet);
   const have = pickCount(picks);
-  if (have > need) return { ok: false, message: `Solo puedes elegir ${need} ${need === 1 ? 'carta' : 'cartas'}.` };
-  if (have < need) return { ok: false, message: `Te faltan ${need - have} por elegir.` };
-  if (!canFieldDeck(without(owned, picks), catalog)) return { ok: false, message: 'Con esa elección tu rival se quedaría sin cartas para armar un mazo.' };
+  if (have > need) return { ok: false, message: t('Solo puedes elegir {need} {v2}.', { need: need, v2: need === 1 ? t('carta') : t('cartas') }) };
+  if (have < need) return { ok: false, message: t('Te faltan {v1} por elegir.', { v1: need - have }) };
+  if (!canFieldDeck(without(owned, picks), catalog)) return { ok: false, message: t('Con esa elección tu rival se quedaría sin cartas para armar un mazo.') };
   return { ok: true };
 }
 

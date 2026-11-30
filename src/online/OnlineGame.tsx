@@ -16,11 +16,14 @@ import { CLAIM_AFTER_SECONDS, betOutcome, debtAction } from './betFlow.ts';
 import { getPlayerId, isOnlineAvailable, prepareConnection } from './firebaseService.ts';
 import { Lobby } from './Lobby.tsx';
 import type { OnlineSession } from './Lobby.tsx';
+import { EmoteBar } from './EmoteBar.tsx';
+import { useEmotes } from './useEmotes.ts';
 import { announcePresence, declareForfeit, markLeft, readBetInfo, watchPresence, watchRoom } from './rooms.ts';
 import type { RoomView } from './roomModel.ts';
 import { isValidRoomCode } from './roomCode.ts';
 import { otherSeat, playerAt, seatOf } from './seats.ts';
 import { useOnlineDuel } from './useOnlineDuel.ts';
+import { t } from '../i18n/index.ts';
 
 const SESSION_KEY = 'sangre_de_kanto_sala_v1';
 
@@ -147,7 +150,7 @@ export function OnlineGame({ collection, catalog, owned, debts, bets, myDeck, en
       if (!cancelled && paid.length > 0) {
         setBanner(
           <p data-debt-banner role="status" className="rounded-lg border border-amber-400/60 bg-amber-950/40 px-3 py-2 text-sm text-amber-200">
-            Mientras no estabas se saldó una apuesta que perdiste. Entregaste: {paid.map((picks) => cardNames(picks, catalog)).join('; ')}.
+            {t('Mientras no estabas se saldó una apuesta que perdiste. Entregaste:')}{' '}{paid.map((picks) => cardNames(picks, catalog)).join('; ')}.
           </p>,
         );
       }
@@ -172,7 +175,7 @@ export function OnlineGame({ collection, catalog, owned, debts, bets, myDeck, en
   if (resuming) {
     return (
       <main className="app-root app-bg flex w-full items-center justify-center text-slate-300">
-        <p role="status" className="animate-pulse text-sm">Reanudando la partida…</p>
+        <p role="status" className="animate-pulse text-sm">{t('Reanudando la partida…')}</p>
       </main>
     );
   }
@@ -194,7 +197,7 @@ interface OnlineMatchProps {
 function Notice({ tone, children, action }: { readonly tone: 'warn' | 'error' | 'info'; readonly children: string; readonly action?: { readonly label: string; readonly run: () => void } }) {
   const style = tone === 'error' ? 'border-red-400/60 bg-red-950/50 text-red-200' : tone === 'warn' ? 'border-amber-400/60 bg-amber-950/40 text-amber-200' : 'border-sky-400/50 bg-sky-950/40 text-sky-200';
   return (
-    <p role={tone === 'info' ? 'status' : 'alert'} data-online-notice className={`flex w-full max-w-[860px] shrink-0 items-center gap-2 rounded-lg border px-3 py-1 text-xs ${style}`}>
+    <p role={tone === 'info' ? 'status' : 'alert'} data-online-notice className={`flex w-full max-w-[var(--game-w)] shrink-0 items-center gap-2 rounded-lg border px-3 py-1 text-xs ${style}`}>
       <span className="min-w-0 flex-1">{children}</span>
       {action !== undefined && (
         <button type="button" onClick={action.run} className="shrink-0 rounded-md border border-current px-2 py-0.5 font-semibold hover:bg-white/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-white">
@@ -217,6 +220,7 @@ function OnlineMatch({ session, catalog, bets, claim, policyBlocked, onLeave }: 
   const [dismissed, setDismissed] = useState<string | null>(null);
   const [presenceError, setPresenceError] = useState<string | null>(null);
   const rivalId = room === undefined || room === null ? null : playerAt(otherSeat(seat), room);
+  const emotes = useEmotes(code, playerId, rivalId);
   const { settlement, info } = useBetSettlement({ code, playerId, rivalId, gameWinner: duel.winner, catalog, collection: bets });
   const { bet, phase } = settlement;
 
@@ -229,7 +233,7 @@ function OnlineMatch({ session, catalog, bets, claim, policyBlocked, onLeave }: 
         else stopPresence = stop;
       })
       .catch(() => {
-        if (!cancelled) setPresenceError('No se pudo registrar tu presencia: si te desconectas, tu rival no recibirá el aviso.');
+        if (!cancelled) setPresenceError(t('No se pudo registrar tu presencia: si te desconectas, tu rival no recibirá el aviso.'));
       });
     const stopRoom = watchRoom(code, setRoom);
     return () => {
@@ -270,40 +274,41 @@ function OnlineMatch({ session, catalog, bets, claim, policyBlocked, onLeave }: 
 
   const finished = duel.game.status === 'finished';
   const rivalName = room === undefined || room === null ? '' : seat === 'P1' ? room.guestName : room.hostName;
-  const rival = rivalName === '' ? 'Tu rival' : rivalName;
+  const rival = rivalName === '' ? t('Tu rival') : rivalName;
   const outcome = betOutcome({ bet, playerId, rivalId, gameWinner: duel.winner, info });
   const forfeit = info !== null && info.forfeit !== null ? (info.forfeit === playerId ? 'me' : info.forfeit === rivalId ? 'rival' : null) : null;
   const panelOpen = phase !== 'none' && phase !== 'undecided' && dismissed !== phase;
   const gameOver = finished || forfeit !== null;
 
-  const labels: Labels = bet > 0 ? { ...ONLINE_LABELS, resetConfirm: `¿Abandonar la partida? Perderás la apuesta (${bet === 1 ? '1 carta' : `${bet} cartas`}): el rival elegirá cuáles de tu colección.` } : ONLINE_LABELS;
+  const labels: Labels = bet > 0 ? { ...ONLINE_LABELS, resetConfirm: t('¿Abandonar la partida? Perderás la apuesta ({v1}): el rival elegirá cuáles de tu colección.', { v1: bet === 1 ? t('1 carta') : t('{bet} cartas', { bet: bet }) }) } : ONLINE_LABELS;
 
   const notices = (
     <>
       {policyBlocked && (
-        <p data-policy-blocked className="w-full max-w-[860px] shrink-0 rounded-lg border border-amber-400/60 bg-amber-950/40 px-3 py-1 text-xs text-amber-200">
-          El navegador está bloqueando las imágenes: la política de seguridad (CSP) del servidor que sirve el juego no permite cargarlas desde raw.githubusercontent.com.
+        <p data-policy-blocked className="w-full max-w-[var(--game-w)] shrink-0 rounded-lg border border-amber-400/60 bg-amber-950/40 px-3 py-1 text-xs text-amber-200">
+          {t('El navegador está bloqueando las imágenes porque el servidor de Sancho es una versión anterior. Apágalo y vuelve a abrirlo (Iniciar-Sancho) para verlas.')}
         </p>
       )}
-      {duel.status === 'loading' && <Notice tone="info">Preparando la partida…</Notice>}
-      {duel.error !== null && <Notice tone="error" action={{ label: 'Volver al menú', run: leave }}>{duel.error}</Notice>}
-      {!gameOver && rivalGone && canClaim && bet > 0 && <Notice tone="warn" action={{ label: 'Reclamar victoria', run: claimVictory }}>{`${rival} lleva un rato desconectado. Puedes reclamar la victoria y quedarte con su apuesta.`}</Notice>}
-      {!gameOver && rivalGone && !(canClaim && bet > 0) && <Notice tone="warn" action={{ label: 'Volver al menú', run: leave }}>{`${rival} se ha desconectado. Si vuelve, la partida continuará; si no, puedes salir.`}</Notice>}
-      {!gameOver && room === null && <Notice tone="error" action={{ label: 'Volver al menú', run: leave }}>La sala ya no existe.</Notice>}
+      <EmoteBar channel={emotes} rivalName={rival} />
+      {duel.status === 'loading' && <Notice tone="info">{t('Preparando la partida…')}</Notice>}
+      {duel.error !== null && <Notice tone="error" action={{ label: t('Volver al menú'), run: leave }}>{duel.error}</Notice>}
+      {!gameOver && rivalGone && canClaim && bet > 0 && <Notice tone="warn" action={{ label: t('Reclamar victoria'), run: claimVictory }}>{t('{rival} lleva un rato desconectado. Puedes reclamar la victoria y quedarte con su apuesta.', { rival: rival })}</Notice>}
+      {!gameOver && rivalGone && !(canClaim && bet > 0) && <Notice tone="warn" action={{ label: t('Volver al menú'), run: leave }}>{t('{rival} se ha desconectado. Si vuelve, la partida continuará; si no, puedes salir.', { rival: rival })}</Notice>}
+      {!gameOver && room === null && <Notice tone="error" action={{ label: t('Volver al menú'), run: leave }}>{t('La sala ya no existe.')}</Notice>}
       {presenceError !== null && <Notice tone="warn">{presenceError}</Notice>}
-      {phase === 'choose' && dismissed === 'choose' && <Notice tone="info" action={{ label: 'Elegir cartas', run: () => setDismissed(null) }}>{`Has ganado la apuesta: elige ${settlement.required === 1 ? 'la carta' : 'las cartas'} que te llevas.`}</Notice>}
-      {!gameOver && duel.waitingForRival && !rivalGone && duel.error === null && <Notice tone="info">{`Esperando jugada de ${rival === 'Tu rival' ? 'tu rival' : rival}...`}</Notice>}
+      {phase === 'choose' && dismissed === 'choose' && <Notice tone="info" action={{ label: t('Elegir cartas'), run: () => setDismissed(null) }}>{t('Has ganado la apuesta: elige {v1} que te llevas.', { v1: settlement.required === 1 ? t('la carta') : t('las cartas') })}</Notice>}
+      {!gameOver && duel.waitingForRival && !rivalGone && duel.error === null && <Notice tone="info">{t('Esperando jugada de {v1}...', { v1: rival === 'Tu rival' ? t('tu rival') : rival })}</Notice>}
     </>
   );
 
   return (
     <LabelsContext.Provider value={labels}>
-      <DuelScreen duel={duel} notices={notices} onRestart={abandon} summaryRestartLabel="Volver al lobby" reward={reward} />
+      <DuelScreen duel={duel} notices={notices} onRestart={abandon} summaryRestartLabel={t('Volver al lobby')} reward={reward} />
       {panelOpen && (
         <BetPanel
           phase={phase}
           bet={bet}
-          rivalName={rivalName === '' ? 'tu rival' : rivalName}
+          rivalName={rivalName === '' ? t('tu rival') : rivalName}
           catalog={catalog}
           pool={settlement.pool}
           required={settlement.required}

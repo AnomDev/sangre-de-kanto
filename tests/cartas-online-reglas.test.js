@@ -8,13 +8,26 @@ const rules = JSON.parse(await readFile(new URL('../database.rules.json', import
 const { ROOM_CODE_ALPHABET, generateRoomCode } = roomCode;
 const room = rules.rules.rooms.$code;
 
-test('las reglas de Firebase no permiten leer ni escribir fuera de rooms, lobby y users y no dejan listar las salas', () => {
+test('las reglas de Firebase no permiten leer ni escribir fuera de rooms, hands, lobby y users y no dejan listar las salas', () => {
   assert.equal(rules.rules['.read'], false);
   assert.equal(rules.rules['.write'], false);
   assert.equal(rules.rules.rooms['.read'], undefined, 'sin lectura en rooms: no se puede listar');
+  assert.equal(rules.rules.hands['.read'], undefined, 'sin lectura en hands: no se pueden listar las manos');
+  assert.equal(rules.rules.hands.$code['.read'], undefined);
   assert.equal(room['.read'], 'auth != null', 'para leer una sala hay que haber iniciado sesión');
-  assert.equal(room['.write'], 'auth != null');
+  assert.match(room['.write'], /auth != null/, 'para escribir en una sala hay que haber iniciado sesión');
+  assert.notEqual(room['.write'], 'auth != null', 'y no basta con tener sesión: solo se crea una sala nueva a nombre propio o la borra su anfitrión');
   assert.equal(room.$other['.validate'], false, 'sin campos desconocidos');
+});
+
+test('todo nodo de una sala que se escribe después de crearla tiene su propia regla de escritura (sin una regla general que lo deje abierto)', () => {
+  const written = ['status', 'guestId', 'guestName', 'updatedAt', 'gameState', 'publicState', 'stakes', 'settlement', 'forfeit', 'presence', 'emotes'];
+  for (const node of written) {
+    const rule = room[node];
+    const hasWrite = typeof rule['.write'] === 'string' || Object.values(rule).some(child => typeof child === 'object' && typeof child['.write'] === 'string');
+    assert.ok(hasWrite, `${node} sin regla de escritura`);
+  }
+  for (const node of ['hostId', 'hostName', 'roomName', 'bet']) assert.equal(room[node]['.write'], undefined, `${node} solo se escribe al crear la sala`);
 });
 
 test('la expresión de los códigos de las reglas coincide con el alfabeto y la longitud de los códigos generados', () => {
@@ -29,7 +42,7 @@ test('la expresión de los ids de jugador de las reglas acepta los ids generados
   const source = /matches\(\/(\^p\[a-z0-9\]\{12,40\}\$)\//.exec(room.hostId['.validate'])[1];
   const regex = new RegExp(source);
   for (let index = 0; index < 100; index++) assert.ok(regex.test(identity.createPlayerId()));
-  for (const path of [room.guestId['.validate'], room.privateHands.$playerId['.validate'], room.presence.$playerId['.validate']]) assert.ok(path.includes(source));
+  for (const path of [room.guestId['.validate'], rules.rules.hands.$code.$playerId['.validate'], room.presence.$playerId['.validate']]) assert.ok(path.includes(source));
   for (const bad of ['', 'p', '../x', 'Pabcdefabcdef', 'p'.padEnd(60, 'a')]) assert.equal(regex.test(bad), false, bad);
 });
 
@@ -48,5 +61,6 @@ test('las reglas conocen todos los nodos que escribe el código y ningún otro',
   }
   const known = new Set(Object.keys(room).filter(key => !key.startsWith('.') && key !== '$other'));
   for (const node of written) assert.ok(known.has(node), `el nodo ${node} no está en las reglas`);
-  for (const node of ['status', 'hostId', 'guestId', 'updatedAt', 'gameState', 'publicState', 'privateHands', 'presence']) assert.ok(known.has(node), node);
+  for (const node of ['status', 'hostId', 'guestId', 'updatedAt', 'gameState', 'publicState', 'presence']) assert.ok(known.has(node), node);
+  assert.equal(known.has('privateHands'), false, 'las manos privadas ya no cuelgan de la sala');
 });

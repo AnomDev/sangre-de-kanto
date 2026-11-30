@@ -13,7 +13,7 @@ const { pokemonToCard, DECK_COMPOSITION } = pokemon;
 const { STARTER_COLLECTION, DROP_CONFIG } = drops;
 const { initialCollection, claimReward, parseCollection, saveCollection, loadCollection, COLLECTION_STORAGE_KEY } = collection;
 const { canFieldDeck, isDeckComplete, validateDeck, autoComplete } = builder;
-const { TRADE_CONFIG, tradeValue, buyPrice, sellValue, offeredValue, validateTrade, tradeCards, suggestPayment, sellClass } = trade;
+const { TRADE_CONFIG, tradeValue, buyPrice, sellValue, offeredValue, validateTrade, tradeCards, suggestPayment, sellClass, basketPrice, euros } = trade;
 const { MAX_OWNED_COPIES } = await import(new URL('../src/game/collection.ts', import.meta.url));
 
 const catalog = JSON.parse(await readFile(new URL('./fixtures/pokedex-gen1.json', import.meta.url), 'utf8')).map(pokemonToCard);
@@ -108,7 +108,7 @@ test('cada motivo de rechazo tiene su mensaje y no cambia nada', () => {
   assert.equal(copies.error, 'NOT_ENOUGH_COPIES');
   assert.match(copies.message, /No tienes 9 copias de Weedle/);
   assert.equal(check({ buyId: '125', pay: { 66: 1 } }).error, 'NOT_ENOUGH_VALUE');
-  assert.match(check({ buyId: '125', pay: { 66: 1 } }).message, /Te faltan \d+ puntos/);
+  assert.match(check({ buyId: '125', pay: { 66: 1 } }).message, /Te faltan \d+ €/);
   assert.match(check({ buyId: '125', pay: {} }).message, /Ofrece cartas a cambio/);
   assert.equal(check({ buyId: '125', pay: { 13: 0 } }).error, 'NOT_ENOUGH_VALUE', 'una cantidad 0 equivale a no ofrecer nada');
   for (const request of [{ buyId: '125', pay: { 66: 1 } }, { buyId: '999', pay: {} }]) {
@@ -384,4 +384,121 @@ test('la economía cuadra con el ritmo de drops: con unas 60 victorias se compra
   for (const [id, count] of Object.entries(pay)) assert.ok(count <= (spares[id] ?? 0) || state.owned[id] > 0, 'solo da cartas que tiene');
   assert.ok(DROP_CONFIG.cardMultipliers['150'] < 0.2);
   assert.equal(Object.keys(DECK_COMPOSITION).length, 3);
+});
+
+test('compra múltiple: se pueden comprar varias cartas y varias copias de la misma en un solo cambio', () => {
+  const state = stateWith(rich());
+  const buy = { 125: 1, 66: 2, 10: 1 };
+  const total = buyPrice(byId(125)) + buyPrice(byId(66)) * 2 + buyPrice(byId(10));
+  assert.equal(basketPrice(buy, catalog), total);
+  const pay = suggestPayment(state.owned, catalog, buy);
+  assert.ok(pay, 'hay con qué pagar la compra entera');
+  for (const id of Object.keys(buy)) assert.equal(pay[id], undefined, 'no se paga con lo que se compra');
+  const result = tradeCards(state, catalog, { buy, pay });
+  assert.equal(result.ok, true, result.message);
+  assert.equal(result.price, total);
+  assert.ok(result.offered >= total);
+  assert.equal(result.items.length, 3);
+  assert.equal(result.state.owned['125'], 1);
+  assert.equal(result.state.owned['66'], (state.owned['66'] ?? 0) + 2);
+  assert.equal(result.state.owned['10'], (state.owned['10'] ?? 0) + 1);
+  assert.ok(totalValue(result.state.owned) < totalValue(state.owned), 'sigue perdiendo valor');
+  assert.ok(canFieldDeck(result.state.owned, catalog));
+});
+
+test('aprovechar una carta cara: con lo que da una carta de 20 € se compran varias baratas, y una sola no deja de poder rechazarse por sobrar', () => {
+  const owned = { ...STARTER_COLLECTION, 131: 1 };
+  const lapras = sellValue(byId(131));
+  assert.ok(lapras >= 18, `Lapras da ${lapras}`);
+  const cheap = catalog.filter(card => card.cost === 1 && !owned[card.id] && buyPrice(card) <= 5).slice(0, 4);
+  assert.equal(cheap.length, 4);
+  const one = validateTrade(owned, catalog, { buy: { [cheap[0].id]: 1 }, pay: { 131: 1 } });
+  assert.equal(one.ok, true, 'una sola carta barata pagada con Lapras es válida (aunque sobren euros)');
+  assert.ok(one.offered - one.price >= 10, 'y aquí sobraría mucho: la tienda lo avisa en pantalla');
+  const buy = Object.fromEntries(cheap.map(card => [card.id, 1]));
+  const check = validateTrade(owned, catalog, { buy, pay: { 131: 1 } });
+  assert.equal(check.price, cheap.reduce((sum, card) => sum + buyPrice(card), 0));
+  assert.ok(check.offered - check.price < one.offered - one.price, 'comprando más cartas sobra menos');
+  const better = Object.fromEntries(catalog.filter(card => card.cost === 1 && !owned[card.id]).slice(0, 6).map(card => [card.id, 1]));
+  const best = suggestPayment(owned, catalog, better);
+  assert.ok(best === null || validateTrade(owned, catalog, { buy: better, pay: best }).ok);
+});
+
+test('compra múltiple: cada motivo de rechazo sigue funcionando', () => {
+  const owned = rich();
+  const check = request => validateTrade(owned, catalog, request);
+  assert.equal(check({ buy: {}, pay: { 13: 1 } }).error, 'EMPTY_BASKET');
+  assert.equal(check({ buy: { 125: 0 }, pay: { 13: 1 } }).error, 'EMPTY_BASKET', 'cantidad 0 = no comprar nada');
+  assert.equal(check({ buy: { 125: 1, 999: 1 }, pay: { 13: 1 } }).error, 'UNKNOWN_CARD');
+  assert.equal(check({ buy: { 125: -1 }, pay: { 13: 1 } }).error, 'BAD_PAYMENT');
+  assert.equal(check({ buy: { 125: 1.5 }, pay: { 13: 1 } }).error, 'BAD_PAYMENT');
+  assert.equal(check({ buy: { 125: 1, 66: 1 }, pay: { 66: 1 } }).error, 'PAY_WITH_TARGET', 'no se paga con una carta que también se compra');
+  assert.equal(check({ buy: { 125: 1 }, pay: {} }).error, 'NOT_ENOUGH_VALUE');
+  assert.match(check({ buy: { 125: 2, 66: 1 }, pay: { 13: 1 } }).message, /Te faltan \d+ €: ofreces \d+ € y tu compra cuesta \d+ €/);
+  assert.match(check({ buy: { 125: 2 }, pay: {} }).message, /Ofrece cartas a cambio: tu compra cuesta \d+ €/);
+  const full = validateTrade({ ...owned, 125: 98 }, catalog, { buy: { 125: 2 }, pay: { 13: 3 } });
+  assert.equal(full.error, 'ENOUGH_COPIES');
+  assert.match(full.message, /Solo te caben 1 copias más de Electabuzz/);
+  assert.equal(validateTrade({ ...owned, 125: 98 }, catalog, { buy: { 125: 1 }, pay: suggestPayment({ ...owned, 125: 98 }, catalog, '125') }).ok, true);
+  const exact = suggestPayment(owned, catalog, { 125: 1, 66: 1 });
+  assert.equal(check({ buy: { 125: 1, 66: 1 }, pay: { ...exact, 13: (exact[13] ?? 0) + 1 } }).error === 'OVERPAY' || check({ buy: { 125: 1, 66: 1 }, pay: exact }).ok, true);
+  const breaks = validateTrade({ ...STARTER_COLLECTION, 13: 3, 72: 4 }, catalog, { buy: { 125: 1, 114: 1 }, pay: { 77: 1, 95: 1, 108: 1 } });
+  assert.notEqual(breaks.ok, true, 'cambiar varias cartas de coste 2 por cartas que no las sustituyen deja sin mazo o sin valor');
+  assert.equal(tradeCards(stateWith(owned), catalog, { buy: {}, pay: {} }).ok, false);
+});
+
+test('compra múltiple: la forma antigua (buyId) y la nueva (buy) dan exactamente el mismo cambio', () => {
+  const state = stateWith(rich());
+  const pay = suggestPayment(state.owned, catalog, '125');
+  const old = tradeCards(state, catalog, { buyId: '125', pay });
+  const next = tradeCards(state, catalog, { buy: { 125: 1 }, pay });
+  assert.deepEqual(old.state, next.state);
+  assert.equal(old.price, next.price);
+  assert.deepEqual(suggestPayment(state.owned, catalog, '125'), suggestPayment(state.owned, catalog, { 125: 1 }));
+  assert.equal(suggestPayment(state.owned, catalog, {}), null);
+  assert.equal(suggestPayment(state.owned, catalog, { 999: 1 }), null);
+  assert.equal(suggestPayment({ ...state.owned, 125: 99 }, catalog, { 125: 1 }), null);
+  assert.equal(suggestPayment({ ...state.owned, 125: 98 }, catalog, { 125: 2 }), null, 'no caben dos más');
+});
+
+test('simulación anti abuso con cestas: comprar varias cartas nunca crea valor ni deja sin mazo', () => {
+  const rng = seededRng(808);
+  let accepted = 0;
+  for (let run = 0; run < 10; run++) {
+    let state = initialCollection();
+    for (let win = 0; win < 40 + run * 25; win++) state = claimReward(state, catalog, { key: `m${run}-${win}`, mode: 'ai', outcome: 'win' }, { rng, today: '2026-01-01' }).state;
+    for (let step = 0; step < 120; step++) {
+      const buy = {};
+      const picks = 1 + Math.floor(rng() * 3);
+      for (let pick = 0; pick < picks; pick++) {
+        const card = catalog[Math.floor(rng() * catalog.length)];
+        buy[card.id] = (buy[card.id] ?? 0) + 1 + Math.floor(rng() * 2);
+      }
+      const pay = suggestPayment(state.owned, catalog, buy);
+      if (pay === null) continue;
+      const before = totalValue(state.owned);
+      const result = tradeCards(state, catalog, { buy, pay });
+      if (!result.ok) continue;
+      accepted++;
+      assert.ok(totalValue(result.state.owned) < before, 'cada cambio pierde valor');
+      assert.ok(canFieldDeck(result.state.owned, catalog));
+      assert.ok(Object.values(result.state.owned).every(copies => Number.isInteger(copies) && copies > 0 && copies <= MAX_OWNED_COPIES));
+      for (const [id, count] of Object.entries(buy)) assert.equal(result.state.owned[id], (state.owned[id] ?? 0) + count);
+      state = result.state;
+    }
+  }
+  assert.ok(accepted > 100, `cambios aceptados: ${accepted}`);
+});
+
+test('precios: el área de influencia cuenta, Ditto ya no es casi gratis y todo se enseña en euros', () => {
+  const base = byId(66);
+  const wider = { ...base, id: '9990', influencePattern: [...base.influencePattern, { dRow: 2, dCol: 2 }, { dRow: -2, dCol: 2 }] };
+  assert.ok(tradeValue(wider) > tradeValue(base), 'más casillas, más caro');
+  const narrower = { ...byId(125), id: '9991', influencePattern: byId(125).influencePattern.slice(0, 1) };
+  assert.ok(tradeValue(narrower) < tradeValue(byId(125)), 'menos casillas, más barato');
+  assert.equal(TRADE_CONFIG.cardValues['132'], 28);
+  assert.equal(tradeValue(byId(132)), 28, 'Ditto cuesta como una carta de coste 3 normal');
+  assert.ok(tradeValue(byId(132)) > 20, 'bastante más que los 5 de antes');
+  assert.equal(euros(28), '28 €');
+  assert.ok(sellValue(byId(132)) < buyPrice(byId(132)));
 });

@@ -1,5 +1,6 @@
 import { createContext, useContext } from 'react';
 import type { PlayerId } from '../game/types.ts';
+import { t } from '../i18n/index.ts';
 
 /** Textos que dependen de contra quién se juega: la IA (modo local) o una persona (modo online). Se indexan por el id del motor. */
 export interface Labels {
@@ -25,30 +26,30 @@ export interface Labels {
 }
 
 export const VS_AI_LABELS: Labels = {
-  name: { P1: 'Tú', AI: 'IA' },
-  possessive: { P1: 'tuya', AI: 'de la IA' },
-  wins: { P1: '¡Ganas la partida!', AI: 'Gana la IA', draw: 'Empate' },
-  played: { P1: 'Jugaste', AI: 'La IA jugó' },
-  passed: { P1: 'Pasaste el turno.', AI: 'La IA pasó el turno.' },
-  rowWins: { P1: 'Ganas tú', AI: 'Gana la IA' },
-  rivalTurn: 'Turno del rival…',
-  finishedAction: 'Jugar de nuevo',
-  resetAction: 'Reiniciar',
-  resetConfirm: '¿Reiniciar la partida? Se perderá la actual.',
+  name: { get P1() { return t('Tú'); }, get AI() { return t('IA'); } },
+  possessive: { get P1() { return t('tuya'); }, get AI() { return t('de la IA'); } },
+  wins: { get P1() { return t('¡Ganas la partida!'); }, get AI() { return t('Gana la IA'); }, get draw() { return t('Empate'); } },
+  played: { get P1() { return t('Jugaste'); }, get AI() { return t('La IA jugó'); } },
+  passed: { get P1() { return t('Pasaste el turno.'); }, get AI() { return t('La IA pasó el turno.'); } },
+  rowWins: { get P1() { return t('Ganas tú'); }, get AI() { return t('Gana la IA'); } },
+  get rivalTurn() { return t('Turno del rival…'); },
+  get finishedAction() { return t('Jugar de nuevo'); },
+  get resetAction() { return t('Reiniciar'); },
+  get resetConfirm() { return t('¿Reiniciar la partida? Se perderá la actual.'); },
 };
 
 /** Etiquetas de una partida online vista por quien juega con el id `P1` del motor (el anfitrión). */
 export const ONLINE_LABELS: Labels = {
-  name: { P1: 'Tú', AI: 'Rival' },
-  possessive: { P1: 'tuya', AI: 'del rival' },
-  wins: { P1: '¡Ganas la partida!', AI: 'Gana el rival', draw: 'Empate' },
-  played: { P1: 'Jugaste', AI: 'El rival jugó' },
-  passed: { P1: 'Pasaste el turno.', AI: 'El rival pasó el turno.' },
-  rowWins: { P1: 'Ganas tú', AI: 'Gana el rival' },
-  rivalTurn: 'Esperando jugada del rival...',
-  finishedAction: 'Volver al lobby',
-  resetAction: 'Abandonar',
-  resetConfirm: '¿Abandonar la partida? El rival ganará por abandono y la sala se cerrará.',
+  name: { get P1() { return t('Tú'); }, get AI() { return t('Rival'); } },
+  possessive: { get P1() { return t('tuya'); }, get AI() { return t('del rival'); } },
+  wins: { get P1() { return t('¡Ganas la partida!'); }, get AI() { return t('Gana el rival'); }, get draw() { return t('Empate'); } },
+  played: { get P1() { return t('Jugaste'); }, get AI() { return t('El rival jugó'); } },
+  passed: { get P1() { return t('Pasaste el turno.'); }, get AI() { return t('El rival pasó el turno.'); } },
+  rowWins: { get P1() { return t('Ganas tú'); }, get AI() { return t('Gana el rival'); } },
+  get rivalTurn() { return t('Esperando jugada del rival...'); },
+  get finishedAction() { return t('Volver al lobby'); },
+  get resetAction() { return t('Abandonar'); },
+  get resetConfirm() { return t('¿Abandonar la partida? El rival ganará por abandono y la sala se cerrará.'); },
 };
 
 export const LabelsContext = createContext<Labels>(VS_AI_LABELS);

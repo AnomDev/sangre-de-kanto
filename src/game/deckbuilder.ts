@@ -1,5 +1,6 @@
 import { DECK_COMPOSITION, DECK_SIZE } from './pokemonCards.ts';
 import type { Card } from './types.ts';
+import { t } from '../i18n/index.ts';
 
 /** Máximo de cartas iguales (el mismo Pokémon) que puede llevar un mazo. */
 export const MAX_COPIES = 2;
@@ -53,15 +54,15 @@ export function curveOf(selection: DeckSelection, collection: readonly Card[]): 
 
 /** Si se puede añadir una copia más de `card` al mazo, y si no, por qué. */
 export function canAdd(selection: DeckSelection, card: Card, collection: readonly Card[], owned?: OwnedLimits): AddCheck {
-  if (!collection.some((item) => item.id === card.id)) return { ok: false, reason: 'UNKNOWN_CARD', message: `«${card.name}» no está en la colección.` };
-  if (owned !== undefined && (owned[card.id] ?? 0) === 0) return { ok: false, reason: 'NOT_OWNED', message: `Aún no tienes «${card.name}»: consigue cartas ganando partidas.` };
+  if (!collection.some((item) => item.id === card.id)) return { ok: false, reason: 'UNKNOWN_CARD', message: t('«{name}» no está en la colección.', { name: card.name }) };
+  if (owned !== undefined && (owned[card.id] ?? 0) === 0) return { ok: false, reason: 'NOT_OWNED', message: t('Aún no tienes «{name}»: consigue cartas ganando partidas.', { name: card.name }) };
   const limit = copyLimit(card.id, owned);
   if (copiesOf(selection, card.id) >= limit) {
-    return { ok: false, reason: 'MAX_COPIES', message: limit < MAX_COPIES ? `Solo tienes ${limit} ${limit === 1 ? 'copia' : 'copias'} de ${card.name}.` : `Solo puedes llevar ${MAX_COPIES} copias de ${card.name}.` };
+    return { ok: false, reason: 'MAX_COPIES', message: limit < MAX_COPIES ? t('Solo tienes {limit} {v2} de {name}.', { limit: limit, v2: limit === 1 ? t('copia') : t('copias'), name: card.name }) : t('Solo puedes llevar {MAX_COPIES} copias de {name}.', { MAX_COPIES: MAX_COPIES, name: card.name }) };
   }
   const costLimit = DECK_COMPOSITION[card.cost] ?? 0;
-  if ((curveOf(selection, collection)[card.cost] ?? 0) >= costLimit) return { ok: false, reason: 'COST_FULL', message: `Ya tienes las ${costLimit} cartas de coste ${card.cost}.` };
-  if (selection.length >= DECK_SIZE) return { ok: false, reason: 'DECK_FULL', message: `El mazo ya tiene ${DECK_SIZE} cartas.` };
+  if ((curveOf(selection, collection)[card.cost] ?? 0) >= costLimit) return { ok: false, reason: 'COST_FULL', message: t('Ya tienes las {costLimit} cartas de coste {cost}.', { costLimit: costLimit, cost: card.cost }) };
+  if (selection.length >= DECK_SIZE) return { ok: false, reason: 'DECK_FULL', message: t('El mazo ya tiene {DECK_SIZE} cartas.', { DECK_SIZE: DECK_SIZE }) };
   return { ok: true };
 }
 
@@ -82,18 +83,18 @@ export function validateDeck(selection: DeckSelection, collection: readonly Card
   const known = new Set(collection.map((card) => card.id));
   const names = new Map(collection.map((card) => [card.id, card.name]));
   const unknown = selection.filter((id) => !known.has(id));
-  if (unknown.length > 0) problems.push(`Cartas que no están en la colección: ${[...new Set(unknown)].join(', ')}.`);
+  if (unknown.length > 0) problems.push(t('Cartas que no están en la colección: {v1}.', { v1: [...new Set(unknown)].join(', ') }));
   for (const id of new Set(selection)) {
     if (!known.has(id)) continue;
     const limit = copyLimit(id, owned);
-    if (owned !== undefined && (owned[id] ?? 0) === 0) problems.push(`Aún no tienes ${names.get(id) ?? id}.`);
-    else if (copiesOf(selection, id) > limit) problems.push(limit < MAX_COPIES ? `${names.get(id) ?? id} lleva más copias de las que tienes (${limit}).` : `${names.get(id) ?? id} lleva más de ${MAX_COPIES} copias.`);
+    if (owned !== undefined && (owned[id] ?? 0) === 0) problems.push(t('Aún no tienes {v1}.', { v1: names.get(id) ?? id }));
+    else if (copiesOf(selection, id) > limit) problems.push(limit < MAX_COPIES ? t('{v1} lleva más copias de las que tienes ({limit}).', { v1: names.get(id) ?? id, limit: limit }) : t('{v1} lleva más de {MAX_COPIES} copias.', { v1: names.get(id) ?? id, MAX_COPIES: MAX_COPIES }));
   }
   const curve = curveOf(selection, collection);
   for (const [costText, amount] of Object.entries(DECK_COMPOSITION)) {
     const have = curve[Number(costText)] ?? 0;
-    if (have < amount) problems.push(`Faltan ${amount - have} cartas de coste ${costText}.`);
-    else if (have > amount) problems.push(`Sobran ${have - amount} cartas de coste ${costText}.`);
+    if (have < amount) problems.push(t('Faltan {v1} cartas de coste {costText}.', { v1: amount - have, costText: costText }));
+    else if (have > amount) problems.push(t('Sobran {v1} cartas de coste {costText}.', { v1: have - amount, costText: costText }));
   }
   return problems;
 }
@@ -110,7 +111,7 @@ export const copyId = (id: string, copy: number): string => (copy <= 1 ? id : `$
  */
 export function materializeDeck(selection: DeckSelection, collection: readonly Card[], owned?: OwnedLimits): Card[] {
   const problems = validateDeck(selection, collection, owned);
-  if (problems.length > 0) throw new Error(`Mazo no válido: ${problems.join(' ')}`);
+  if (problems.length > 0) throw new Error(t('Mazo no válido: {v1}', { v1: problems.join(' ') }));
   const byId = new Map(collection.map((card) => [card.id, card]));
   const seen = new Map<string, number>();
   return selection.map((id) => {

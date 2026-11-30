@@ -1,4 +1,5 @@
 import type { Offset } from './types.ts';
+import { t } from '../i18n/index.ts';
 
 /**
  * Biblioteca de áreas de influencia de las cartas Pokémon. Todos los patrones están escritos para el jugador 1 (ataca hacia la derecha,
@@ -15,11 +16,11 @@ type Shape = readonly Offset[];
 export const PATTERN_FAMILIES: readonly PatternFamily[] = ['striker', 'wave', 'grove', 'bastion', 'mystic'];
 
 export const FAMILY_LABELS: Readonly<Record<PatternFamily, string>> = {
-  striker: 'Embestida',
-  wave: 'Oleada',
-  grove: 'Arboleda',
-  bastion: 'Bastión',
-  mystic: 'Alcance místico',
+  get striker() { return t('Embestida'); },
+  get wave() { return t('Oleada'); },
+  get grove() { return t('Arboleda'); },
+  get bastion() { return t('Bastión'); },
+  get mystic() { return t('Alcance místico'); },
 };
 
 /**

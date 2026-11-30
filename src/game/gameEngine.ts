@@ -23,15 +23,16 @@ import { shuffle } from './deck.ts';
 import { typeBreakdown } from './elements.ts';
 import { canEvolveOnto, evolveCard } from './evolution.ts';
 import { pokedexId } from './pokemonCards.ts';
+import { t } from '../i18n/index.ts';
 
 export const ERROR_MESSAGES: Readonly<Record<EngineErrorCode, string>> = {
-  GAME_OVER: 'La partida ya ha terminado.',
-  CARD_NOT_IN_HAND: 'Esa carta no está en tu mano.',
-  OUT_OF_BOUNDS: 'La casilla está fuera del tablero.',
-  CELL_OCCUPIED: 'Esa casilla ya tiene una carta. Solo puedes jugar encima una copia del mismo Pokémon, si es tuya y puede evolucionar.',
-  NOT_OWNER: 'Solo puedes jugar en casillas que controlas.',
-  NOT_ENOUGH_PAWNS: 'La casilla no tiene peones suficientes para el coste de la carta.',
-  INVALID_COPY: 'Ditto solo puede transformarse en una carta que esté en el tablero.',
+  get GAME_OVER() { return t('La partida ya ha terminado.'); },
+  get CARD_NOT_IN_HAND() { return t('Esa carta no está en tu mano.'); },
+  get OUT_OF_BOUNDS() { return t('La casilla está fuera del tablero.'); },
+  get CELL_OCCUPIED() { return t('Esa casilla ya tiene una carta. Solo puedes jugar encima una copia del mismo Pokémon, si es tuya y puede evolucionar.'); },
+  get NOT_OWNER() { return t('Solo puedes jugar en casillas que controlas.'); },
+  get NOT_ENOUGH_PAWNS() { return t('La casilla no tiene peones suficientes para el coste de la carta.'); },
+  get INVALID_COPY() { return t('Ditto solo puede transformarse en una carta que esté en el tablero.'); },
 };
 
 export function otherPlayer(player: PlayerId): PlayerId {
