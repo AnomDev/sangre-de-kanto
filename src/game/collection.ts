@@ -108,7 +108,7 @@ export interface ClaimRequest {
 /** Lo que se le cuenta al jugador al acabar la partida. */
 export type Reward =
   | { readonly kind: 'card'; readonly drop: DropResult }
-  | { readonly kind: 'limit'; readonly limit: number }
+  | { readonly kind: 'online'; readonly outcome: Outcome }
   | { readonly kind: 'none'; readonly outcome: Outcome };
 
 export interface ClaimOptions {
@@ -201,23 +201,23 @@ export function saveCollection(state: CollectionState, storage: CollectionStorag
 }
 
 /**
- * Resuelve el premio de una partida terminada. Solo las victorias dan carta; cualquier resultado suma al contador de garantía.
- * Las victorias online dan carta hasta `onlineDailyDrops` al día. Una partida (`key`) ya premiada no vuelve a dar nada ni cambia el estado.
+ * Resuelve el premio de una partida terminada. Solo las victorias contra la IA dan carta; cualquier resultado contra la IA suma al contador de garantía.
+ * Las partidas online (contra otra persona) no dan carta ni mueven la garantía, para que no se puedan fabricar premios con varias cuentas; sí cuentan en las
+ * estadísticas y el ranking. Una partida (`key`) ya premiada no vuelve a dar nada ni cambia el estado.
  */
 export function claimReward(state: CollectionState, catalog: readonly Card[], request: ClaimRequest, options: ClaimOptions = {}): { readonly state: CollectionState; readonly reward: Reward | null } {
   if (state.claimed.includes(request.key)) return { state, reward: null };
   const today = options.today ?? dayKey();
   const online = state.online.day === today ? state.online : { day: today, drops: 0 };
   const claimed = [...state.claimed, request.key].slice(-DROP_CONFIG.rememberedClaims);
-  const limited = request.mode === 'online' && online.drops >= DROP_CONFIG.onlineDailyDrops;
   const counted: CollectionState =
     request.match === undefined ? state : { ...state, stats: recordMatch(state.stats, { ...request.match, at: options.now ?? Date.now(), mode: request.mode, outcome: request.outcome }) };
 
+  if (request.mode === 'online') {
+    return { state: { ...counted, online, claimed }, reward: { kind: 'online', outcome: request.outcome } };
+  }
   if (request.outcome !== 'win') {
     return { state: { ...counted, pity: advancePity(state.pity, request.outcome, null), online, claimed }, reward: { kind: 'none', outcome: request.outcome } };
-  }
-  if (limited) {
-    return { state: { ...counted, pity: advancePity(state.pity, 'win', null), online, claimed }, reward: { kind: 'limit', limit: DROP_CONFIG.onlineDailyDrops } };
   }
   const rolled = rollDrop(catalog, state.owned, state.pity, options.rng);
   if (rolled === null) return { state: { ...counted, online, claimed }, reward: { kind: 'none', outcome: 'win' } };
@@ -226,7 +226,7 @@ export function claimReward(state: CollectionState, catalog: readonly Card[], re
     ...counted,
     owned: { ...state.owned, [rolled.card.id]: copies },
     pity: advancePity(state.pity, 'win', rolled.card),
-    online: request.mode === 'online' ? { day: today, drops: online.drops + 1 } : online,
+    online,
     claimed,
   };
   return { state: next, reward: { kind: 'card', drop: { card: rolled.card, isNew: copies === 1, copies, guaranteed: rolled.guaranteed, chance: rolled.chance } } };

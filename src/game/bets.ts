@@ -67,6 +67,21 @@ export function canPick(owned: Owned, catalog: readonly Card[], picks: Picks, id
 export type PicksCheck = { readonly ok: true } | { readonly ok: false; readonly message: string };
 
 /**
+ * Por qu\u00e9 no se puede a\u00f1adir una copia m\u00e1s de `card` a la elecci\u00f3n (null si se puede). Sigue las mismas reglas que `canPick`, pero con el motivo para ense\u00f1\u00e1rselo
+ * al jugador: el rival no tiene m\u00e1s copias, ya se eligieron todas las que tocan, o dar esa carta le dejar\u00eda sin cartas distintas de su coste para armar el mazo.
+ */
+export function whyNotPick(owned: Owned, catalog: readonly Card[], picks: Picks, card: Pick<Card, 'id' | 'cost' | 'name'>, bet: Bet): string | null {
+  if ((owned[card.id] ?? 0) <= (picks[card.id] ?? 0)) {
+    return (picks[card.id] ?? 0) > 0 ? t('Ya has elegido todas las copias que tiene tu rival de esta carta.') : t('Tu rival no tiene esta carta.');
+  }
+  const need = requiredPicks(owned, catalog, bet);
+  if (pickCount(picks) >= need) return t('Ya has elegido las {need} cartas que te tocan. Quita alguna para cambiar la elecci\u00f3n.', { need: need });
+  if (canFieldDeck(without(owned, { ...picks, [card.id]: (picks[card.id] ?? 0) + 1 }), catalog)) return null;
+  const minimum = DECK_COMPOSITION[card.cost] ?? 0;
+  return t('Tu rival se quedar\u00eda sin mazo: necesita al menos {minimum} cartas distintas de coste {cost} y, si te llevas {name}, no le llegar\u00edan.', { minimum: minimum, cost: card.cost, name: card.name });
+}
+
+/**
  * Comprueba la elección del ganador sobre la colección del perdedor: solo cartas que tiene, sin pasarse de las copias, justo el número
  * que toca (`requiredPicks`) y sin dejarle sin cartas para armar un mazo.
  */

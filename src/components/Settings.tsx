@@ -1,4 +1,6 @@
-import { useEffect } from 'react';
+import { useEffect, useSyncExternalStore } from 'react';
+import { getVolume, isMuted, setMuted, setVolume, subscribeMuted } from '../audio/engine.ts';
+import { playSfx } from '../audio/sfx.ts';
 import { LANGUAGES, setLanguage, t } from '../i18n/index.ts';
 import { useLanguage } from '../i18n/useLanguage.ts';
 import { useBackHandler } from '../navigation/useBackHandler.ts';
@@ -7,9 +9,15 @@ interface SettingsProps {
   readonly onClose: () => void;
 }
 
-/** Ajustes del juego: de momento, el idioma de la interfaz (español o inglés). Se recuerda en este dispositivo. */
+/** Volumen al que vuelve el sonido si se reactiva estando a cero. */
+const DEFAULT_VOLUME = 0.5;
+
+/** Ajustes del juego: el idioma de la interfaz (español o inglés) y el sonido (silenciar y volumen). Se recuerdan en este dispositivo. */
 export function Settings({ onClose }: SettingsProps) {
   const language = useLanguage();
+  const muted = useSyncExternalStore(subscribeMuted, isMuted, () => false);
+  const volume = useSyncExternalStore(subscribeMuted, getVolume, () => 1);
+  const shown = muted ? 0 : Math.round(volume * 100);
   useBackHandler(true, onClose);
   useEffect(() => {
     const onKey = (event: KeyboardEvent): void => {
@@ -18,6 +26,22 @@ export function Settings({ onClose }: SettingsProps) {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
+
+  const toggleMute = (): void => {
+    if (muted) {
+      if (getVolume() === 0) setVolume(DEFAULT_VOLUME);
+      setMuted(false);
+      playSfx('select');
+    } else {
+      setMuted(true);
+    }
+  };
+
+  const changeVolume = (percent: number): void => {
+    setVolume(percent / 100);
+    if (percent > 0 && isMuted()) setMuted(false);
+  };
+
   return (
     <div data-settings role="dialog" aria-modal="true" aria-label={t('Ajustes')} onClick={onClose} className="fixed inset-0 z-40 flex items-center justify-center bg-black/70 p-4">
       <div onClick={(event) => event.stopPropagation()} className="w-full max-w-sm rounded-2xl border border-slate-600 bg-slate-900 p-4 text-slate-100 shadow-2xl">
@@ -27,6 +51,7 @@ export function Settings({ onClose }: SettingsProps) {
             ×
           </button>
         </div>
+
         <p className="mb-1.5 text-[0.7rem] font-semibold uppercase tracking-wider text-slate-400">{t('Idioma')}</p>
         <div role="group" aria-label={t('Idioma')} className="grid grid-cols-2 gap-2">
           {LANGUAGES.map(({ code, name }) => (
@@ -43,6 +68,40 @@ export function Settings({ onClose }: SettingsProps) {
           ))}
         </div>
         <p className="mt-2 text-xs text-slate-400">{t('El idioma se recuerda en este dispositivo.')}</p>
+
+        <p className="mb-1.5 mt-4 text-[0.7rem] font-semibold uppercase tracking-wider text-slate-400">{t('Sonido')}</p>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            data-sound-toggle
+            data-settings-mute
+            aria-pressed={muted}
+            aria-label={muted ? t('Activar el sonido') : t('Silenciar el sonido')}
+            title={muted ? t('Activar el sonido (M)') : t('Silenciar el sonido (M)')}
+            onClick={toggleMute}
+            className={`shrink-0 rounded-lg border p-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-white ${muted ? 'border-slate-600 bg-slate-950 text-slate-400 hover:border-slate-300 hover:text-white' : 'border-sky-400 bg-sky-900/40 text-sky-200'}`}
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="h-5 w-5">
+              <path d="M4 9v6h4l5 4V5L8 9H4Z" />
+              {muted ? <path d="m17 9 4 6m0-6-4 6" /> : <path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12" />}
+            </svg>
+          </button>
+          <input
+            type="range"
+            data-settings-volume
+            min={0}
+            max={100}
+            step={5}
+            value={shown}
+            aria-label={t('Volumen')}
+            aria-valuetext={`${shown} %`}
+            onChange={(event) => changeVolume(Number(event.target.value))}
+            onPointerUp={() => playSfx('select')}
+            className="min-w-0 flex-1 accent-sky-400"
+          />
+          <span data-settings-volume-value className="w-11 shrink-0 text-right text-xs font-bold tabular-nums text-slate-300">{shown} %</span>
+        </div>
+        <p className="mt-2 text-xs text-slate-400">{t('El volumen se recuerda en este dispositivo. También puedes silenciar con la tecla M.')}</p>
       </div>
     </div>
   );

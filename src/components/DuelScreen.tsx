@@ -45,7 +45,8 @@ export function DuelScreen({ duel, onRestart, onReset, notices, onOpenDeckBuilde
   const [closedAtTurn, setClosedAtTurn] = useState<number | null>(null);
   const [legendOpen, setLegendOpen] = useState(false);
   const closeLegend = useCallback(() => setLegendOpen(false), []);
-  const resolveTip = useCallback((key: string) => tipFor(key, game.hands.P1, game.board), [game]);
+  const copyPenalty = copyPending === null ? undefined : (game.hands.P1.find((card) => card.id === copyPending.cardId)?.ability?.value ?? 0);
+  const resolveTip = useCallback((key: string) => tipFor(key, game.hands.P1, game.board, copyPenalty), [game, copyPenalty]);
   const showSummary = game.status === 'finished' && duel.winner !== null && closedAtTurn !== game.turn;
 
   const playableIds = useMemo(() => {
@@ -137,7 +138,7 @@ export function DuelScreen({ duel, onRestart, onReset, notices, onOpenDeckBuilde
         </div>
       )}
       <Legend open={legendOpen} onClose={closeLegend} />
-      <TooltipLayer resolve={resolveTip} suspendBoard={duel.selectedId !== null} />
+      <TooltipLayer resolve={resolveTip} suspendBoard={duel.selectedId !== null && copyPending === null} />
       <section className="flex min-h-0 w-full flex-1 items-center justify-center">
         <Board
           game={game}

@@ -38,6 +38,44 @@
         "$other": { ".validate": false }
       }
     },
+    "avatars": {
+      "$uid": {
+        ".read": "auth != null",
+        ".write": "auth != null && auth.uid === $uid",
+        ".validate": "newData.isString() && newData.val().length <= 20000 && newData.val().matches(/^data:image\\/jpeg;base64,[A-Za-z0-9+\\/=]+$/)"
+      }
+    },
+    "friends": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        "$fid": {
+          ".write": "auth != null && (auth.uid === $uid || auth.uid === $fid) && (!newData.exists() || (auth.uid === $uid && root.child('friendRequests').child($uid).child($fid).exists()) || (auth.uid === $fid && root.child('friendRequests').child($fid).child($uid).exists()))",
+          ".validate": "newData.isNumber()"
+        }
+      }
+    },
+    "friendRequests": {
+      "$to": {
+        ".read": "auth != null && auth.uid === $to",
+        "$from": {
+          ".write": "auth != null && ((auth.uid === $from && $from !== $to && (!newData.exists() || root.child('profiles').child(auth.uid).exists())) || (auth.uid === $to && !newData.exists()))",
+          ".validate": "newData.isNumber()"
+        }
+      }
+    },
+    "invites": {
+      "$to": {
+        ".read": "auth != null && auth.uid === $to",
+        "$from": {
+          ".write": "auth != null && ((auth.uid === $from && (!newData.exists() || (root.child('friends').child($from).child($to).exists() && root.child('rooms').child(newData.child('code').val()).child('hostId').val() === ('p' + auth.uid.toLowerCase())))) || (auth.uid === $to && !newData.exists()))",
+          ".validate": "newData.hasChildren(['code', 'bet', 'at'])",
+          "code": { ".validate": "newData.isString() && newData.val().matches(/^[ABCDEFGHJKMNPQRSTUVWXYZ2-9]{5}$/)" },
+          "bet": { ".validate": "newData.isNumber() && (newData.val() === 0 || newData.val() === 1 || newData.val() === 5)" },
+          "at": { ".validate": "newData.isNumber() && newData.val() === now" },
+          "$other": { ".validate": false }
+        }
+      }
+    },
     "lobby": {
       ".read": "auth != null",
       "$code": {

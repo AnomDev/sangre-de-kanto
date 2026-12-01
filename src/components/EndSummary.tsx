@@ -79,10 +79,10 @@ function RewardPanel({ reward }: { readonly reward: Reward }) {
       </section>
     );
   }
-  if (reward.kind === 'limit') {
+  if (reward.kind === 'online') {
     return (
-      <p data-reward="limit" className="mt-3 rounded-xl border border-slate-600 bg-slate-950 px-3 py-2 text-center text-xs text-slate-300">
-        {t('Hoy ya has conseguido {limit} cartas jugando online. Mañana habrá más; contra la IA no hay límite.', { limit: reward.limit })}
+      <p data-reward="online" className="mt-3 rounded-xl border border-slate-600 bg-slate-950 px-3 py-2 text-center text-xs text-slate-300">
+        {t('Las partidas online no dan cartas de premio (así nadie puede conseguirlas con varias cuentas). Cuentan para tu ranking; contra la IA sí consigues cartas.')}
       </p>
     );
   }

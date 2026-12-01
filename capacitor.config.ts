@@ -9,6 +9,11 @@ const config: CapacitorConfig = {
     allowMixedContent: false,
   },
   plugins: {
+    CapacitorUpdater: {
+      autoUpdate: 'atBackground',
+      appReadyTimeout: 10000,
+      resetWhenUpdate: true,
+    },
     SplashScreen: {
       launchShowDuration: 0,
       backgroundColor: '#020617',

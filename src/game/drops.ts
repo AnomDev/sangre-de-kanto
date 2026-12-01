@@ -31,8 +31,11 @@ export const DROP_CONFIG = {
     '249': 0.15,
     '250': 0.15,
     '251': 0.15,
-    // Hoenn: Regis, Latias y Latios, los tres grandes, Jirachi, Deoxys Slaking (poder 8) y las líneas de Bagon y Beldum
-    '289': 0.6,
+    // Hoenn: Regis, Latias y Latios, los tres grandes, Jirachi, Deoxys, Slaking (poder 8: al nivel de Dragonite y Tyranitar) y las líneas de Bagon y Beldum.
+    // Shedinja (coste 1 con poder 5 y 4 casillas) y Vibrava (coste 1 con poder 6, el único de su coste) se salen de su coste y salen menos.
+    '289': 0.4,
+    '292': 0.6,
+    '329': 0.6,
     '371': 0.6,
     '373': 0.4,
     '374': 0.6,
@@ -56,8 +59,6 @@ export const DROP_CONFIG = {
    * de coste 3 seguro. Sacar una carta de ese nivel pone el contador a cero.
    */
   pity: { uncommonAfter: 5, rareAfter: 15, winPoints: 1, lossPoints: 0.5, drawPoints: 0.25 },
-  /** Victorias online que dan carta al día (para que dos amigos no se regalen partidas). Contra la IA no hay límite. */
-  onlineDailyDrops: 3,
   /** Cuántos premios ya entregados se recuerdan para no darlos dos veces si se recarga la página. */
   rememberedClaims: 30,
   /**

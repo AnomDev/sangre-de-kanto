@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { canPick, pickCount, validatePicks } from '../game/bets.ts';
+import { canPick, pickCount, validatePicks, whyNotPick } from '../game/bets.ts';
 import type { Bet, Owned, Picks } from '../game/bets.ts';
 import { tradeValue } from '../game/trade.ts';
 import type { Card } from '../game/types.ts';
@@ -119,6 +119,8 @@ function Chooser({ bet, rivalName, catalog, pool, required, working, error, onSu
           const have = pool[card.id] ?? 0;
           const taken = choice[card.id] ?? 0;
           const addable = canPick(pool, catalog, choice, card.id, bet);
+          const blockedWhy = addable ? null : whyNotPick(pool, catalog, choice, card, bet);
+          const hint = blockedWhy ?? t('Elegir una copia de {name}', { name: card.name });
           return (
             <li key={card.id} data-bet-pick={card.id} data-taken={taken} className={`flex flex-col items-center gap-0.5 rounded-lg border-2 bg-slate-950 p-1 ${typeStyle(card.primaryType).border} ${taken > 0 ? 'ring-2 ring-emerald-400/80' : ''}`}>
               <span className="relative aspect-square w-full rounded bg-black/30">
@@ -127,11 +129,13 @@ function Chooser({ bet, rivalName, catalog, pool, required, working, error, onSu
               </span>
               <span className="max-w-full truncate text-[0.65rem] font-bold leading-tight">{card.name}</span>
               <span className="flex items-center gap-1 text-[0.6rem] text-slate-400"><Pawns cost={card.cost} /> {card.power}</span>
-              <span className="flex items-center gap-1">
-                <button type="button" onClick={() => change(card.id, -1)} disabled={taken === 0} aria-label={t('Quitar una copia de {name}', { name: card.name })} className="h-5 w-5 rounded bg-slate-800 text-xs font-bold leading-none text-slate-200 hover:bg-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:cursor-not-allowed disabled:opacity-30">−</button>
-                <span className="w-3 text-center text-xs font-bold tabular-nums text-emerald-300">{taken}</span>
-                <button type="button" onClick={() => change(card.id, 1)} disabled={!addable} aria-label={t('Elegir una copia de {name}', { name: card.name })} className="h-5 w-5 rounded bg-emerald-600 text-xs font-bold leading-none text-white hover:bg-emerald-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:cursor-not-allowed disabled:opacity-30">+</button>
-              </span>
+                <span className="flex items-center gap-1">
+                  <button type="button" onClick={() => change(card.id, -1)} disabled={taken === 0} aria-label={t('Quitar una copia de {name}', { name: card.name })} className="h-5 w-5 rounded bg-slate-800 text-xs font-bold leading-none text-slate-200 hover:bg-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:cursor-not-allowed disabled:opacity-30">−</button>
+                  <span className="w-3 text-center text-xs font-bold tabular-nums text-emerald-300">{taken}</span>
+                  <span data-pick-add-wrap title={blockedWhy ?? undefined} onClick={blockedWhy === null ? undefined : () => setMessage(blockedWhy)} className={blockedWhy === null ? '' : 'cursor-not-allowed'}>
+                    <button type="button" data-pick-add onClick={() => change(card.id, 1)} disabled={!addable} aria-label={hint} title={hint} className="h-5 w-5 rounded bg-emerald-600 text-xs font-bold leading-none text-white hover:bg-emerald-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:pointer-events-none disabled:opacity-30">+</button>
+                  </span>
+                </span>
             </li>
           );
         })}

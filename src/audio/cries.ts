@@ -1,4 +1,4 @@
-import { isMuted } from './engine.ts';
+import { getVolume, isMuted } from './engine.ts';
 
 /** Los gritos de cada Pokémon los publica PokéAPI (campo `cries` de /pokemon/{id}) en su repositorio de GitHub; la URL solo depende del número de Pokédex. */
 const CRIES_BASE = 'https://raw.githubusercontent.com/PokeAPI/cries/main/cries/pokemon';
@@ -28,7 +28,7 @@ function clipFor(id: number): CryClip {
   if (known !== undefined) return known;
   const element = new Audio();
   element.preload = 'auto';
-  element.volume = CRY_VOLUME;
+  element.volume = CRY_VOLUME * getVolume();
   const clip: CryClip = { element, wanted: false };
   let usingLatest = false;
   element.addEventListener('error', () => {
@@ -59,6 +59,6 @@ export function playCry(id: number): void {
   } catch {
     // el clip aún no tiene metadatos: empieza desde el principio igualmente
   }
-  clip.element.volume = CRY_VOLUME;
+  clip.element.volume = CRY_VOLUME * getVolume();
   clip.element.play().catch(() => undefined);
 }

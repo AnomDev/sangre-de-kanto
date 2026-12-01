@@ -5,12 +5,13 @@ import { DuelScreen } from '../components/DuelScreen.tsx';
 import { LabelsContext, ONLINE_LABELS } from '../components/labels.ts';
 import type { Labels } from '../components/labels.ts';
 import { pickCount } from '../game/bets.ts';
-import type { Owe, Owned, Picks } from '../game/bets.ts';
+import type { Bet, Owe, Owned, Picks } from '../game/bets.ts';
 import type { ClaimRequest, Reward } from '../game/collection.ts';
 import type { DeckSelection } from '../game/deckbuilder.ts';
 import type { Card } from '../game/types.ts';
 import { useBetSettlement } from '../hooks/useBetSettlement.ts';
 import type { CollectionApi } from '../hooks/useCollection.ts';
+import type { FriendAction, FriendView } from '../hooks/useFriends.ts';
 import { useDropReward } from '../hooks/useDropReward.ts';
 import { CLAIM_AFTER_SECONDS, betOutcome, debtAction } from './betFlow.ts';
 import { getPlayerId, isOnlineAvailable, prepareConnection } from './firebaseService.ts';
@@ -70,6 +71,12 @@ interface OnlineGameProps {
   readonly onExit: () => void;
   /** Nombre de entrenador de la cuenta (null si aún no lo ha elegido). */
   readonly accountName?: string | null;
+  /** Amigos para invitar a la sala mientras se espera rival, y la sala a la que entrar al abrir el lobby (al aceptar una invitación). */
+  readonly friends?: readonly FriendView[];
+  readonly onInviteFriend?: (uid: string, code: string, bet: Bet) => Promise<FriendAction>;
+  readonly onCancelInvites?: () => void;
+  readonly autoJoinCode?: string | null;
+  readonly onAutoJoinHandled?: () => void;
 }
 
 const cardNames = (picks: Picks, catalog: readonly Card[]): string =>
@@ -78,7 +85,7 @@ const cardNames = (picks: Picks, catalog: readonly Card[]): string =>
     .join(', ');
 
 /** Modo multijugador: el lobby (salas abiertas, crear o unirse) y, una vez emparejados, la partida. Tras recargar la página reanuda la sala en curso. */
-export function OnlineGame({ collection, catalog, owned, debts, bets, myDeck, ensureSynced, claim, policyBlocked, onOpenDeckBuilder, onExit, accountName = null }: OnlineGameProps) {
+export function OnlineGame({ collection, catalog, owned, debts, bets, myDeck, ensureSynced, claim, policyBlocked, onOpenDeckBuilder, onExit, accountName = null, friends, onInviteFriend, onCancelInvites, autoJoinCode = null, onAutoJoinHandled }: OnlineGameProps) {
   const [session, setSession] = useState<OnlineSession | null>(null);
   const [resuming, setResuming] = useState(() => readStoredSession() !== null);
   const [banner, setBanner] = useState<ReactNode>(null);
@@ -182,7 +189,7 @@ export function OnlineGame({ collection, catalog, owned, debts, bets, myDeck, en
     );
   }
   if (session === null) {
-    return <Lobby collection={collection} catalog={catalog} owned={owned} myDeck={myDeck} onOpenDeckBuilder={onOpenDeckBuilder} onBack={onExit} onEnter={enter} banner={banner} ensureSynced={ensureSynced} accountName={accountName} />;
+    return <Lobby collection={collection} catalog={catalog} owned={owned} myDeck={myDeck} onOpenDeckBuilder={onOpenDeckBuilder} onBack={onExit} onEnter={enter} banner={banner} ensureSynced={ensureSynced} accountName={accountName} {...(friends === undefined ? {} : { friends })} {...(onInviteFriend === undefined ? {} : { onInviteFriend })} {...(onCancelInvites === undefined ? {} : { onCancelInvites })} autoJoinCode={autoJoinCode} {...(onAutoJoinHandled === undefined ? {} : { onAutoJoinHandled })} />;
   }
   return <OnlineMatch session={session} catalog={catalog} bets={bets} claim={claim} policyBlocked={policyBlocked} onLeave={leave} />;
 }

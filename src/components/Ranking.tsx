@@ -1,14 +1,15 @@
 import { useCallback, useEffect, useState } from 'react';
-import { euros } from '../game/trade.ts';
 import { ONLINE_TIMEOUT_MS, withTimeout } from '../online/connection.ts';
 import { lazyProfile } from '../online/lazyProfile.ts';
 import type { ProfileBackend } from '../online/lazyProfile.ts';
 import { prepareLazy } from '../online/lazyCloud.ts';
-import { rankProfiles } from '../online/profile.ts';
+import { rankProfiles, winRate } from '../online/profile.ts';
 import type { RankRow } from '../online/profile.ts';
 import { isPermissionDenied } from '../game/cloudSync.ts';
 import { localeTag, t } from '../i18n/index.ts';
 import { useBackHandler } from '../navigation/useBackHandler.ts';
+import { PlayerKpis } from './PlayerKpis.tsx';
+import { UserAvatar } from './UserAvatar.tsx';
 
 /** Cuántos jugadores se enseñan. */
 export const RANKING_LIMIT = 100;
@@ -36,7 +37,12 @@ const MEDALS: Readonly<Record<number, string>> = { 1: '🥇', 2: '🥈', 3: '�
 export function Ranking({ uid, myName, total, onClose, onChooseName, backend = lazyProfile, initialRows }: RankingProps) {
   useBackHandler(true, onClose);
   const [view, setView] = useState<View>(initialRows === undefined ? { status: 'loading' } : { status: 'ready', rows: initialRows });
+  const [selected, setSelected] = useState<RankRow | null>(null);
   const number = (value: number): string => value.toLocaleString(localeTag());
+  const rate = (row: RankRow): string => {
+    const value = winRate(row);
+    return value === null ? '—' : `${value.toLocaleString(localeTag(), { minimumFractionDigits: 0, maximumFractionDigits: 1 })} %`;
+  };
 
   const load = useCallback(async (): Promise<void> => {
     setView({ status: 'loading' });
@@ -96,22 +102,27 @@ export function Ranking({ uid, myName, total, onClose, onChooseName, backend = l
                 <th scope="col" className={HEAD} title={t('Victorias')}><span className="hidden sm:inline">{t('Victorias')}</span><span className="sm:hidden">{t('V')}</span></th>
                 <th scope="col" className={HEAD} title={t('Empates')}><span className="hidden sm:inline">{t('Empates')}</span><span className="sm:hidden">{t('E')}</span></th>
                 <th scope="col" className={HEAD} title={t('Derrotas')}><span className="hidden sm:inline">{t('Derrotas')}</span><span className="sm:hidden">{t('D')}</span></th>
+                <th scope="col" className={HEAD} title={t('% de victorias')}><span className="hidden sm:inline">{t('% de victorias')}</span><span className="sm:hidden">{t('% V')}</span></th>
                 <th scope="col" className={HEAD} title={t('Cartas que ha tenido alguna vez')}>{t('Pokédex')}</th>
-                <th scope="col" className={HEAD} title={t('Euros gastados en trueques')}>{t('Gastado')}</th>
               </tr>
             </thead>
             <tbody>
               {view.rows.map((row) => {
                 const mine = uid !== null && row.uid === uid;
                 return (
-                  <tr key={row.uid} data-rank-row={row.position} data-rank-mine={mine ? 'true' : undefined} aria-current={mine ? 'true' : undefined} className={`border-t border-slate-800 ${mine ? 'bg-amber-900/30' : ''}`}>
+                  <tr key={row.uid} data-rank-row={row.position} data-rank-mine={mine ? 'true' : undefined} aria-current={mine ? 'true' : undefined} onClick={() => setSelected(row)} className={`cursor-pointer border-t border-slate-800 hover:bg-slate-800/60 ${mine ? 'bg-amber-900/30' : ''}`}>
                     <td className="px-1.5 py-1.5 text-center font-extrabold tabular-nums text-amber-300">{MEDALS[row.position] ?? row.position}</td>
-                    <td data-rank-name className={`max-w-[9rem] truncate px-1.5 py-1.5 font-bold ${mine ? 'text-amber-200' : ''}`}>{row.name}</td>
+                    <td data-rank-name className="max-w-[10rem] px-1.5 py-1.5">
+                      <button type="button" data-rank-open aria-label={t('Ver estadísticas de {name}', { name: row.name })} className={`flex w-full items-center gap-1.5 rounded text-left font-bold focus:outline-none focus-visible:ring-2 focus-visible:ring-white ${mine ? 'text-amber-200' : ''}`}>
+                        <UserAvatar uid={row.uid} className="h-6 w-6" />
+                        <span className="min-w-0 truncate">{row.name}</span>
+                      </button>
+                    </td>
                     <td data-rank-wins className="px-1.5 py-1.5 text-right font-bold tabular-nums text-emerald-300">{number(row.wins)}</td>
                     <td data-rank-draws className="px-1.5 py-1.5 text-right tabular-nums text-slate-300">{number(row.draws)}</td>
                     <td data-rank-losses className="px-1.5 py-1.5 text-right tabular-nums text-red-300">{number(row.losses)}</td>
+                    <td data-rank-winrate className="whitespace-nowrap px-1.5 py-1.5 text-right font-bold tabular-nums text-amber-300">{rate(row)}</td>
                     <td data-rank-dex className="px-1.5 py-1.5 text-right tabular-nums">{number(row.dex)}<span className="text-slate-500"> / {number(total)}</span></td>
-                    <td data-rank-spent className="whitespace-nowrap px-1.5 py-1.5 text-right tabular-nums text-sky-200">{euros(row.spent)}</td>
                   </tr>
                 );
               })}
@@ -122,7 +133,10 @@ export function Ranking({ uid, myName, total, onClose, onChooseName, backend = l
 
       <p className="w-full max-w-[860px] shrink-0 text-[0.65rem] leading-tight text-slate-500">
         {t('Salen los {limit} con más victorias. Cada jugador publica sus propias cifras desde su dispositivo. La Pokédex cuenta las cartas que has tenido alguna vez, aunque ya las hayas cambiado.', { limit: RANKING_LIMIT })}
+        {' '}
+        {t('El % de victorias es sobre todas las partidas jugadas. Toca un entrenador para ver sus estadísticas.')}
       </p>
+      {selected !== null && <PlayerKpis row={selected} total={total} mine={uid !== null && selected.uid === uid} onClose={() => setSelected(null)} />}
     </main>
   );
 }

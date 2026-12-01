@@ -1,6 +1,11 @@
 import { useState } from 'react';
+import type { OwnedCounts } from '../game/drops.ts';
+import type { PlayerStats } from '../game/stats.ts';
+import type { Card } from '../game/types.ts';
+import type { AvatarResult } from '../hooks/useAvatar.ts';
+import { AccountMenu } from './AccountMenu.tsx';
+import { AvatarBadge } from './AvatarBadge.tsx';
 import { Settings } from './Settings.tsx';
-import { SoundButton } from './SoundButton.tsx';
 import { t } from '../i18n/index.ts';
 
 interface MainMenuProps {
@@ -16,8 +21,14 @@ interface MainMenuProps {
    * `sync` es el estado de la copia de la colección en la nube.
    */
   readonly account?: { readonly email: string | null; readonly sync?: 'local' | 'saving' | 'synced' | 'error' } | undefined;
-  /** Abre la pantalla de cuenta. */
+  /** Abre la pantalla de cuenta (iniciar sesión si es invitado; cerrar sesión si ya la tiene). */
   readonly onOpenAccount?: (() => void) | undefined;
+  /** Foto de perfil de la cuenta (ya validada), o null si no tiene. */
+  readonly avatar?: string | null | undefined;
+  readonly onChangeAvatar?: ((file: File) => Promise<AvatarResult>) | undefined;
+  readonly onRemoveAvatar?: (() => Promise<AvatarResult>) | undefined;
+  /** Datos del jugador para sus estadísticas (dentro de «Mi cuenta»). */
+  readonly profile?: { readonly stats: PlayerStats | undefined; readonly owned: OwnedCounts; readonly catalog: readonly Card[] } | undefined;
   /** Aviso sobre la colección en la nube (se subió la del navegador, cambió en otro dispositivo, sin conexión...). */
   readonly notice?: string | null | undefined;
   readonly onDismissNotice?: (() => void) | undefined;
@@ -31,6 +42,10 @@ interface MainMenuProps {
   readonly onChooseName?: (() => void) | undefined;
   /** Abre el ranking de entrenadores. */
   readonly onOpenRanking?: (() => void) | undefined;
+  /** Abre la pantalla de amigos (se llega desde «Mi cuenta»). */
+  readonly onOpenFriends?: (() => void) | undefined;
+  /** Solicitudes de amistad e invitaciones a partida que esperan respuesta. */
+  readonly friendsAlerts?: number | undefined;
 }
 
 const BUTTON = 'menu-btn w-full px-4 py-3 text-left text-base font-bold focus:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:cursor-not-allowed disabled:opacity-50';
@@ -60,8 +75,13 @@ const SYNC_TEXT: Readonly<Record<'saving' | 'synced' | 'error', { readonly text:
   error: { get text() { return t('Sin sincronizar: se guardará en cuanto haya conexión'); }, tone: 'text-amber-300' },
 };
 
-/** Pantalla inicial: elegir entre jugar contra la IA o en modo multijugador. */
-export function MainMenu({ hasCollection, onlineConfigured, deckIsCustom, collectionProgress, account, onOpenAccount, notice, onDismissNotice, onPlayAi, onPlayOnline, onOpenDeckBuilder, onOpenShop, trainerName, onChooseName, onOpenRanking }: MainMenuProps) {
+const unavailableAvatar = (): Promise<AvatarResult> => Promise.resolve({ ok: false, message: t('No disponible ahora mismo.') });
+
+/**
+ * Pantalla inicial: elegir entre jugar contra la IA o en modo multijugador. Arriba a la derecha, dos botones: Ajustes (solo el icono: idioma y sonido) y
+ * «Mi cuenta» (foto, nombre, correo, estadísticas y amigos; sin sesión lleva a iniciarla).
+ */
+export function MainMenu({ hasCollection, onlineConfigured, deckIsCustom, collectionProgress, account, onOpenAccount, avatar, onChangeAvatar, onRemoveAvatar, profile, notice, onDismissNotice, onPlayAi, onPlayOnline, onOpenDeckBuilder, onOpenShop, trainerName, onChooseName, onOpenRanking, onOpenFriends, friendsAlerts = 0 }: MainMenuProps) {
   const needsAccount = account !== undefined && account.email === null;
   const onlineNote = !hasCollection
     ? t('Necesita la Pokédex descargada (ahora juegas con el mazo básico).')
@@ -69,9 +89,24 @@ export function MainMenu({ hasCollection, onlineConfigured, deckIsCustom, collec
       ? t('Multijugador no configurado: faltan las credenciales de Firebase.')
       : needsAccount
         ? t('Necesitas una cuenta para jugar online: inicia sesión o créala (es gratis).')
-        : t('Entra en una sala abierta, crea la tuya o pasa el código a tu rival.');
+        : account !== undefined && trainerName === null
+          ? t('Para jugar online primero elige tu nombre de entrenador.')
+          : t('Entra en una sala abierta, crea la tuya o pasa el código a tu rival.');
   const sync = account !== undefined && account.email !== null && account.sync !== undefined && account.sync !== 'local' ? SYNC_TEXT[account.sync] : null;
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
+  const signedIn = account !== undefined && account.email !== null;
+  const openAccountButton = (): void => {
+    if (signedIn) setAccountOpen(true);
+    else onOpenAccount?.();
+  };
+  const closeThen = (action: (() => void) | undefined): (() => void) | undefined =>
+    action === undefined
+      ? undefined
+      : () => {
+          setAccountOpen(false);
+          action();
+        };
   return (
     <main data-main-menu className="app-root app-bg menu-bg flex w-full flex-col items-center justify-center gap-4 overflow-auto px-4 py-6 text-slate-100">
       <div className="fixed right-2 top-2 z-30 flex items-center gap-1.5" style={{ top: 'max(0.5rem, env(safe-area-inset-top))' }}>
@@ -81,18 +116,49 @@ export function MainMenu({ hasCollection, onlineConfigured, deckIsCustom, collec
           aria-label={t('Ajustes')}
           title={t('Ajustes')}
           onClick={() => setSettingsOpen(true)}
-          className="shrink-0 rounded-lg border border-slate-600 bg-slate-900 px-2 py-1 text-[0.7rem] font-semibold leading-tight text-slate-300 hover:border-slate-300 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
+          className="shrink-0 rounded-lg border border-slate-600 bg-slate-900 p-2 text-slate-300 hover:border-slate-300 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
         >
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="inline-block h-3.5 w-3.5 align-[-2px]">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="h-5 w-5">
             <path d="M4 7h9m4 0h3M4 17h3m4 0h9" />
             <circle cx="15" cy="7" r="2" />
             <circle cx="9" cy="17" r="2" />
           </svg>
-          <span className="hidden min-[520px]:inline"> {t('Ajustes')}</span>
         </button>
-        <SoundButton />
+        {account !== undefined && onOpenAccount !== undefined && (
+          <button
+            type="button"
+            data-menu-account
+            aria-label={t('Mi cuenta')}
+            title={signedIn ? t('Mi cuenta') : t('Iniciar sesión')}
+            onClick={openAccountButton}
+            className="relative flex shrink-0 items-center gap-1.5 rounded-lg border border-slate-600 bg-slate-900 py-1 pl-1 pr-2 text-[0.75rem] font-semibold text-slate-200 hover:border-slate-300 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
+          >
+            <AvatarBadge src={signedIn ? (avatar ?? null) : null} className="h-7 w-7" />
+            <span className="hidden min-[380px]:inline">{t('Mi cuenta')}</span>
+            {friendsAlerts > 0 && <span data-friends-alerts aria-label={t('{count} pendientes', { count: friendsAlerts })} className="absolute -right-1.5 -top-1.5 rounded-full bg-red-500 px-1.5 text-[0.65rem] font-extrabold leading-4 text-white">{friendsAlerts}</span>}
+          </button>
+        )}
       </div>
       {settingsOpen && <Settings onClose={() => setSettingsOpen(false)} />}
+      {accountOpen && signedIn && account.email !== null && (
+        <AccountMenu
+          email={account.email}
+          trainerName={trainerName ?? null}
+          avatar={avatar ?? null}
+          sync={sync}
+          friendsAlerts={friendsAlerts}
+          profile={profile}
+          onChangeAvatar={onChangeAvatar ?? unavailableAvatar}
+          onRemoveAvatar={onRemoveAvatar ?? unavailableAvatar}
+          onChooseName={closeThen(trainerName === null ? onChooseName : undefined)}
+          onOpenFriends={closeThen(onOpenFriends)}
+          onManageAccount={() => {
+            setAccountOpen(false);
+            onOpenAccount?.();
+          }}
+          onClose={() => setAccountOpen(false)}
+        />
+      )}
       <div className="text-center">
         <span className="menu-emblem" aria-hidden="true" />
         <h1 className="menu-title text-4xl sm:text-5xl">{t('Sangre de Kanto')}</h1>
@@ -104,18 +170,8 @@ export function MainMenu({ hasCollection, onlineConfigured, deckIsCustom, collec
             </div>
           </>
         )}
+        {needsAccount && <p data-guest-note className="mt-2 text-[0.7rem] text-slate-400">{t('Jugando como invitado')} · {t('Tu colección solo está en este navegador.')}</p>}
       </div>
-      {account !== undefined && onOpenAccount !== undefined && (
-        <div data-account-bar className="flex w-full max-w-sm items-center gap-2 rounded-xl border border-slate-700 bg-slate-900/80 px-3 py-2">
-          <span className="flex min-w-0 flex-1 flex-col leading-tight">
-            <span data-account-label className="truncate text-sm font-bold">{account.email === null ? t('Jugando como invitado') : (trainerName ?? account.email)}</span>
-            {sync !== null ? <span data-sync-status className={`text-[0.7rem] ${sync.tone}`}>{sync.text}</span> : account.email === null ? <span className="text-[0.7rem] text-slate-400">{t('Tu colección solo está en este navegador.')}</span> : null}
-          </span>
-          <button type="button" data-menu-account onClick={onOpenAccount} className="shrink-0 rounded-lg border border-slate-600 bg-slate-950 px-2.5 py-1.5 text-xs font-semibold hover:border-slate-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-white">
-            {account.email === null ? t('Iniciar sesión') : t('Cuenta')}
-          </button>
-        </div>
-      )}
       {account !== undefined && account.email !== null && trainerName === null && onChooseName !== undefined && (
         <button type="button" data-choose-name onClick={onChooseName} className="flex w-full max-w-sm items-center gap-2 rounded-lg border border-amber-400/60 bg-amber-950/40 px-3 py-2 text-left text-xs text-amber-200 hover:border-amber-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-white">
           <span className="min-w-0 flex-1">{t('Elige tu nombre de entrenador para aparecer en el ranking.')}</span>

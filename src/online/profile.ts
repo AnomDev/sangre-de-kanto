@@ -1,5 +1,6 @@
 import { seenCount } from '../game/collection.ts';
 import type { CollectionState } from '../game/collection.ts';
+import { percent } from '../game/stats.ts';
 import { t } from '../i18n/index.ts';
 
 export const NAME_MIN = 3;
@@ -53,6 +54,12 @@ export function buildProfile(name: string, state: CollectionState): PublicProfil
 
 /** Huella de un perfil para saber si hay algo nuevo que publicar. */
 export const profileKey = (profile: PublicProfile): string => `${profile.name}|${profile.wins}|${profile.draws}|${profile.losses}|${profile.dex}|${profile.spent}`;
+
+/** Partidas jugadas en total (victorias, empates y derrotas). */
+export const gamesPlayed = (profile: Pick<PublicProfile, 'wins' | 'draws' | 'losses'>): number => profile.wins + profile.draws + profile.losses;
+
+/** Porcentaje de victorias sobre las partidas jugadas en total, con un decimal. Null si todavía no ha jugado ninguna. */
+export const winRate = (profile: Pick<PublicProfile, 'wins' | 'draws' | 'losses'>): number | null => percent(profile.wins, gamesPlayed(profile));
 
 const isCount = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= PROFILE_MAX;
 

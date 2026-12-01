@@ -6,6 +6,7 @@ import { buildPokemonDeck } from '../game/pokemonCards.ts';
 import { materializeDeck } from '../game/deckbuilder.ts';
 import type { DeckSelection } from '../game/deckbuilder.ts';
 import type { Card } from '../game/types.ts';
+import type { FriendAction, FriendView } from '../hooks/useFriends.ts';
 import { FIREBASE_BLOCKED_MESSAGE, FIREBASE_TIMEOUT_MESSAGE, ONLINE_TIMEOUT_MS, OnlineTimeoutError, isFirebaseBlockedUri, withTimeout } from './connection.ts';
 import { FirebaseNotConfiguredError, connectionMode, getPlayerId, getTrainerName, isOnlineAvailable, prepareConnection, setTrainerName } from './firebaseService.ts';
 import { ROOM_NAME_MAX, roomTitle, sanitizeRoomName } from './lobbyModel.ts';
@@ -39,6 +40,14 @@ interface LobbyProps {
   readonly ensureSynced?: () => Promise<boolean>;
   /** Nombre de entrenador de la cuenta: si lo tiene, es el que se usa en las salas y no se puede cambiar aquí. */
   readonly accountName?: string | null;
+  /** Tus amigos: mientras esperas rival puedes invitarlos a la sala. */
+  readonly friends?: readonly FriendView[];
+  readonly onInviteFriend?: (uid: string, code: string, bet: Bet) => Promise<FriendAction>;
+  /** Retira las invitaciones mandadas (al cerrar la sala o al entrar un rival). */
+  readonly onCancelInvites?: () => void;
+  /** Sala a la que entrar nada más abrir el lobby (viene de aceptar la invitación de un amigo). */
+  readonly autoJoinCode?: string | null;
+  readonly onAutoJoinHandled?: () => void;
 }
 
 /** Mensaje comprensible para un error de Firebase o de las salas. `blocked`: el navegador bloqueó antes la conexión con Firebase. */
@@ -103,8 +112,10 @@ export function OpenRooms({ rooms, available, busy, listError, affords, cannotAf
   );
 }
 
+const NO_FRIENDS: readonly FriendView[] = [];
+
 /** Lobby del modo multijugador: salas abiertas, crear una sala (con nombre y apuesta) o unirse con un código. */
-export function Lobby({ collection, catalog = NO_CARDS, owned = NO_OWNED, myDeck, onOpenDeckBuilder, onBack, onEnter, banner, ensureSynced, accountName = null }: LobbyProps) {
+export function Lobby({ collection, catalog = NO_CARDS, owned = NO_OWNED, myDeck, onOpenDeckBuilder, onBack, onEnter, banner, ensureSynced, accountName = null, friends = NO_FRIENDS, onInviteFriend, onCancelInvites, autoJoinCode = null, onAutoJoinHandled }: LobbyProps) {
   const playerId = useMemo(() => getPlayerId(), []);
   const [name, setName] = useState(() => accountName ?? getTrainerName());
   const [roomName, setRoomName] = useState('');
@@ -119,6 +130,12 @@ export function Lobby({ collection, catalog = NO_CARDS, owned = NO_OWNED, myDeck
   const [openRooms, setOpenRooms] = useState<readonly LobbyEntry[]>([]);
   const [listError, setListError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<{ readonly code: string; readonly title: string; readonly bet: Bet } | null>(null);
+  const [invited, setInvited] = useState<readonly string[]>([]);
+  const [inviting, setInviting] = useState<string | null>(null);
+  const [inviteError, setInviteError] = useState<string | null>(null);
+  const cancelInvitesRef = useRef(onCancelInvites);
+  cancelInvitesRef.current = onCancelInvites;
+  const autoJoined = useRef(false);
   const blockedRef = useRef(false);
   const stopWatch = useRef<(() => void) | null>(null);
   const alive = useRef(true);
@@ -145,6 +162,16 @@ export function Lobby({ collection, catalog = NO_CARDS, owned = NO_OWNED, myDeck
       stopWatch.current = null;
     };
   }, []);
+
+  useEffect(() => {
+    if (waitingCode === null) return undefined;
+    return () => {
+      cancelInvitesRef.current?.();
+      setInvited([]);
+      setInviting(null);
+      setInviteError(null);
+    };
+  }, [waitingCode]);
 
   useEffect(() => {
     if (!available || waitingCode !== null) return undefined;
@@ -272,6 +299,24 @@ export function Lobby({ collection, catalog = NO_CARDS, owned = NO_OWNED, myDeck
     void requestJoin(joinCode);
   };
 
+  useEffect(() => {
+    if (autoJoinCode === null || autoJoined.current) return;
+    autoJoined.current = true;
+    onAutoJoinHandled?.();
+    void requestJoin(autoJoinCode);
+  }, []);
+
+  const inviteFriend = async (friendUid: string): Promise<void> => {
+    if (waiting === null || onInviteFriend === undefined) return;
+    setInviting(friendUid);
+    setInviteError(null);
+    const outcome = await onInviteFriend(friendUid, waiting.code, waiting.bet);
+    if (!alive.current) return;
+    setInviting(null);
+    if (outcome.ok) setInvited((previous) => [...previous, friendUid]);
+    else setInviteError(outcome.message);
+  };
+
   const cancelWaiting = (): void => {
     stopWatch.current?.();
     stopWatch.current = null;
@@ -365,6 +410,26 @@ export function Lobby({ collection, catalog = NO_CARDS, owned = NO_OWNED, myDeck
             </button>
           </div>
           <p role="status" className="mt-3 animate-pulse text-sm text-slate-300">{t('Esperando a que se una tu rival…')}</p>
+          {friends.length > 0 && onInviteFriend !== undefined && (
+            <div data-invite-friends className="mt-3 border-t border-sky-900 pt-3 text-left">
+              <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">{t('Invitar a un amigo')}</p>
+              <ul className="mt-1.5 flex max-h-40 flex-col gap-1.5 overflow-y-auto pr-1">
+                {friends.map((friend) => {
+                  const sent = invited.includes(friend.uid);
+                  return (
+                    <li key={friend.uid} data-invite-friend={friend.uid} className="flex items-center gap-2 rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5">
+                      <span className="min-w-0 flex-1 truncate text-sm font-bold">{friend.name}</span>
+                      <button type="button" data-invite-send disabled={sent || inviting !== null} onClick={() => void inviteFriend(friend.uid)} className="shrink-0 rounded-lg bg-sky-500 px-3 py-1 text-xs font-bold text-sky-950 hover:bg-sky-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:cursor-not-allowed disabled:opacity-50">
+                        {sent ? t('Invitado') : inviting === friend.uid ? t('Invitando…') : t('Invitar')}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+              {inviteError !== null && <p data-invite-error role="alert" className="mt-1.5 text-xs text-amber-300">{inviteError}</p>}
+              <p className="mt-1.5 text-[0.7rem] text-slate-500">{t('Les saltará un aviso si tienen el juego abierto.')}</p>
+            </div>
+          )}
         </section>
       ) : (
         <>

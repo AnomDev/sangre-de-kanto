@@ -1,4 +1,5 @@
 const STORAGE_KEY = 'sangre_de_kanto_sonido';
+const VOLUME_KEY = 'sangre_de_kanto_volumen';
 const MASTER_LEVEL = 0.9;
 const UNLOCK_EVENTS = ['pointerdown', 'keydown', 'touchend', 'click'] as const;
 
@@ -13,6 +14,7 @@ type AudioContextConstructor = typeof AudioContext;
 
 let graph: AudioGraph | null = null;
 let muted: boolean | null = null;
+let volume: number | null = null;
 let unlockInstalled = false;
 const listeners = new Set<() => void>();
 const noiseCache = new WeakMap<BaseAudioContext, AudioBuffer>();
@@ -38,6 +40,34 @@ export function subscribeMuted(listener: () => void): () => void {
   };
 }
 
+function readVolume(): number {
+  try {
+    const raw = window.localStorage.getItem(VOLUME_KEY);
+    const value = raw === null ? 1 : Number(raw);
+    return Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : 1;
+  } catch {
+    return 1;
+  }
+}
+
+/** Volumen general del juego, de 0 a 1 (se recuerda entre sesiones). Es independiente de silenciar: al reactivar el sonido vuelve a este nivel. */
+export function getVolume(): number {
+  if (volume === null) volume = readVolume();
+  return volume;
+}
+
+/** Cambia el volumen general (0 a 1): afecta a los efectos y a los gritos, y se recuerda entre sesiones. */
+export function setVolume(next: number): void {
+  volume = Math.min(1, Math.max(0, Number.isFinite(next) ? next : 1));
+  try {
+    window.localStorage.setItem(VOLUME_KEY, String(volume));
+  } catch {
+    // sin almacenamiento: el ajuste solo dura esta sesión
+  }
+  if (graph !== null && !isMuted()) graph.master.gain.setTargetAtTime(MASTER_LEVEL * volume, graph.ctx.currentTime, 0.03);
+  for (const listener of listeners) listener();
+}
+
 export function setMuted(next: boolean): void {
   muted = next;
   try {
@@ -45,7 +75,7 @@ export function setMuted(next: boolean): void {
   } catch {
     // sin almacenamiento: el ajuste solo dura esta sesión
   }
-  if (graph !== null) graph.master.gain.setTargetAtTime(next ? 0 : MASTER_LEVEL, graph.ctx.currentTime, 0.03);
+  if (graph !== null) graph.master.gain.setTargetAtTime(next ? 0 : MASTER_LEVEL * getVolume(), graph.ctx.currentTime, 0.03);
   for (const listener of listeners) listener();
 }
 
@@ -58,7 +88,7 @@ export function getGraph(): AudioGraph | null {
   try {
     const ctx = new Constructor();
     const master = ctx.createGain();
-    master.gain.value = isMuted() ? 0 : MASTER_LEVEL;
+    master.gain.value = isMuted() ? 0 : MASTER_LEVEL * getVolume();
     const limiter = ctx.createDynamicsCompressor();
     master.connect(limiter);
     limiter.connect(ctx.destination);

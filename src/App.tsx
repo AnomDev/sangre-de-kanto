@@ -1,5 +1,6 @@
-import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DuelScreen } from './components/DuelScreen.tsx';
+import { InviteToast } from './components/InviteToast.tsx';
 import { MainMenu } from './components/MainMenu.tsx';
 import { Splash } from './components/Splash.tsx';
 import { createMatch } from './game/gameEngine.ts';
@@ -17,6 +18,9 @@ import { useAuth } from './hooks/useAuth.ts';
 import { useCollection } from './hooks/useCollection.ts';
 import { useDropReward } from './hooks/useDropReward.ts';
 import { useDuel } from './hooks/useDuel.ts';
+import { useAvatar } from './hooks/useAvatar.ts';
+import { useFriends } from './hooks/useFriends.ts';
+import type { InviteView } from './hooks/useFriends.ts';
 import { usePolicyBlock } from './hooks/usePolicyBlock.ts';
 import { useProfile } from './hooks/useProfile.ts';
 import { NameDialog } from './components/NameDialog.tsx';
@@ -31,6 +35,7 @@ const Account = lazy(() => import('./components/Account.tsx').then((module) => (
 const DeckBuilder = lazy(() => import('./components/DeckBuilder.tsx').then((module) => ({ default: module.DeckBuilder })));
 const Shop = lazy(() => import('./components/Shop.tsx').then((module) => ({ default: module.Shop })));
 const Ranking = lazy(() => import('./components/Ranking.tsx').then((module) => ({ default: module.Ranking })));
+const Friends = lazy(() => import('./components/Friends.tsx').then((module) => ({ default: module.Friends })));
 const OnlineGame = lazy(() => import('./online/OnlineGame.tsx').then((module) => ({ default: module.OnlineGame })));
 
 function ScreenLoading() {
@@ -165,7 +170,7 @@ export default function App() {
   );
 }
 
-type Screen = 'menu' | 'ai' | 'online' | 'shop' | 'ranking';
+type Screen = 'menu' | 'ai' | 'online' | 'shop' | 'ranking' | 'friends';
 
 /** Lo que la pantalla de cuenta necesita saber del jugador para enseñar sus estadísticas (se fija al abrirla: la partida no corre mientras tanto). */
 interface AccountProfile {
@@ -191,6 +196,22 @@ function Game({ collection, policyBlocked, uid, email, accountsAvailable, startS
   setEvolutionCatalog(collection);
   const coll = useCollection(collection, uid);
   const profile = useProfile(uid, coll.state, coll.status === 'ready');
+  const friends = useFriends(uid, profile.status === 'ready' && profile.name !== null && isOnlineAvailable());
+  const avatarApi = useAvatar(uid);
+  const [joinCode, setJoinCode] = useState<string | null>(null);
+  const seenInvites = useRef(new Set<string>());
+  const { invites: friendInvites } = friends;
+  useEffect(() => {
+    let fresh = false;
+    for (const invite of friendInvites) {
+      const key = `${invite.uid}:${invite.code}`;
+      if (!seenInvites.current.has(key)) {
+        seenInvites.current.add(key);
+        fresh = true;
+      }
+    }
+    if (fresh) playSfx('newcard');
+  }, [friendInvites]);
   const savedDeck: DeckSelection | null = coll.state.deck ?? null;
   const myDeck = useMemo(() => (savedDeck !== null && collection !== null && isDeckComplete(savedDeck, collection, coll.state.owned) ? savedDeck : null), [savedDeck, collection, coll.state.owned]);
   const { status: collStatus, setDeck: storeDeck } = coll;
@@ -208,8 +229,38 @@ function Game({ collection, policyBlocked, uid, email, accountsAvailable, startS
   const openDeckBuilder = collection === null ? undefined : () => setBuilding(true);
   const toMenu = useCallback(() => setScreen('menu'), []);
   const [naming, setNaming] = useState(false);
+  const [onlineAfterName, setOnlineAfterName] = useState(false);
+  const [menuNotice, setMenuNotice] = useState<string | null>(null);
   const canChooseName = uid !== null && profile.status === 'ready' && profile.name === null;
-  const nameDialog = naming ? <NameDialog onChoose={profile.chooseName} onClose={() => setNaming(false)} /> : null;
+  const { status: profileStatus, name: profileName, error: profileError } = profile;
+  const awaitingName = screen === 'online' && uid !== null && profileName === null;
+  useEffect(() => {
+    if (!awaitingName) return;
+    if (profileStatus === 'ready') {
+      setScreen('menu');
+      setOnlineAfterName(true);
+      setNaming(true);
+      setMenuNotice(t('Para jugar online primero tienes que elegir tu nombre de entrenador.'));
+    } else if (profileStatus === 'error') {
+      setScreen('menu');
+      setMenuNotice(profileError ?? t('No se pudo comprobar tu nombre de entrenador. Inténtalo de nuevo en unos segundos.'));
+    }
+  }, [awaitingName, profileStatus, profileError]);
+  const chooseName = useCallback(
+    async (input: string) => {
+      const result = await profile.chooseName(input);
+      if (result.ok) {
+        setMenuNotice(null);
+        if (onlineAfterName) {
+          setOnlineAfterName(false);
+          setScreen('online');
+        }
+      }
+      return result;
+    },
+    [profile, onlineAfterName],
+  );
+  const nameDialog = naming ? <NameDialog onChoose={chooseName} onClose={() => { setNaming(false); setOnlineAfterName(false); }} /> : null;
   const playOnline = (): void => {
     if (accountsAvailable && uid === null) onOpenAccount('online', t('Para jugar online necesitas una cuenta: así tu colección y tus apuestas quedan ligadas a ti.'));
     else setScreen('online');
@@ -218,8 +269,23 @@ function Game({ collection, policyBlocked, uid, email, accountsAvailable, startS
     if (accountsAvailable && uid === null) onOpenAccount('ranking', t('Para ver el ranking y aparecer en él necesitas una cuenta.'));
     else setScreen('ranking');
   };
+  const openFriends = (): void => {
+    if (accountsAvailable && uid === null) onOpenAccount('friends', t('Para tener amigos e invitarlos a una partida necesitas una cuenta.'));
+    else if (profile.status === 'ready' && profile.name === null) {
+      setMenuNotice(t('Para tener amigos primero tienes que elegir tu nombre de entrenador.'));
+      setNaming(true);
+    } else setScreen('friends');
+  };
+  const acceptInvite = (invite: InviteView): void => {
+    friends.dismissInvite(invite.uid);
+    setJoinCode(invite.code);
+    setScreen('online');
+  };
+  const pendingInvite = friends.invites[0];
+  const toast = pendingInvite === undefined || coll.status !== 'ready' || building ? null : <InviteToast invite={pendingInvite} more={friends.invites.length - 1} onAccept={() => acceptInvite(pendingInvite)} onDecline={() => friends.dismissInvite(pendingInvite.uid)} />;
+  const friendsAlerts = friends.requests.length + friends.invites.length;
 
-  if (coll.status === 'loading') {
+  if (coll.status === 'loading' || awaitingName) {
     return (
       <main className="app-root app-bg flex w-full items-center justify-center text-slate-300">
         <p data-collection-loading role="status" className="animate-pulse text-sm">{t('Cargando tu colección…')}</p>
@@ -252,9 +318,12 @@ function Game({ collection, policyBlocked, uid, email, accountsAvailable, startS
   }
   if (screen === 'shop' && collection !== null) {
     return (
-      <Suspense fallback={<ScreenLoading />}>
-        <Shop collection={collection} owned={coll.state.owned} deck={myDeck} onTrade={coll.trade} onClose={toMenu} />
-      </Suspense>
+      <>
+        <Suspense fallback={<ScreenLoading />}>
+          <Shop collection={collection} owned={coll.state.owned} deck={myDeck} onTrade={coll.trade} onClose={toMenu} />
+        </Suspense>
+        {toast}
+      </>
     );
   }
   if (screen === 'ranking' && collection !== null) {
@@ -264,7 +333,15 @@ function Game({ collection, policyBlocked, uid, email, accountsAvailable, startS
           <Ranking uid={uid} myName={profile.name} total={collection.length} onClose={toMenu} onChooseName={canChooseName ? () => setNaming(true) : undefined} />
         </Suspense>
         {nameDialog}
+        {toast}
       </>
+    );
+  }
+  if (screen === 'friends' && collection !== null) {
+    return (
+      <Suspense fallback={<ScreenLoading />}>
+        <Friends friends={friends} onClose={toMenu} onAcceptInvite={acceptInvite} />
+      </Suspense>
     );
   }
   if (screen === 'ai') {
@@ -273,7 +350,7 @@ function Game({ collection, policyBlocked, uid, email, accountsAvailable, startS
   if (screen === 'online' && collection !== null) {
     return (
       <Suspense fallback={<ScreenLoading />}>
-        <OnlineGame key={round} collection={coll.cards} catalog={collection} owned={coll.state.owned} debts={coll.state.owes ?? []} bets={coll} myDeck={myDeck} ensureSynced={coll.flush} claim={coll.claim} policyBlocked={policyBlocked} onOpenDeckBuilder={() => setBuilding(true)} accountName={profile.name} onExit={toMenu} />
+        <OnlineGame key={round} collection={coll.cards} catalog={collection} owned={coll.state.owned} debts={coll.state.owes ?? []} bets={coll} myDeck={myDeck} ensureSynced={coll.flush} claim={coll.claim} policyBlocked={policyBlocked} onOpenDeckBuilder={() => setBuilding(true)} accountName={profile.name} friends={friends.friends} onInviteFriend={friends.invite} onCancelInvites={friends.cancelInvites} autoJoinCode={joinCode} onAutoJoinHandled={() => setJoinCode(null)} onExit={toMenu} />
       </Suspense>
     );
   }
@@ -284,9 +361,12 @@ function Game({ collection, policyBlocked, uid, email, accountsAvailable, startS
         onlineConfigured={isOnlineAvailable()}
         deckIsCustom={myDeck !== null}
         collectionProgress={collection === null ? undefined : { owned: coll.distinct, total: collection.length }}
-        {...(accountsAvailable && collection !== null ? { account: { email: uid === null ? null : email ?? '', sync: coll.sync }, onOpenAccount: () => onOpenAccount('menu', null, { stats: coll.state.stats, owned: coll.state.owned, catalog: collection }) } : {})}
-        notice={coll.notice}
-        onDismissNotice={coll.dismissNotice}
+        {...(accountsAvailable && collection !== null ? { account: { email: uid === null ? null : email ?? '', sync: coll.sync }, onOpenAccount: () => onOpenAccount('menu', null, { stats: coll.state.stats, owned: coll.state.owned, catalog: collection }), avatar: avatarApi.avatar, onChangeAvatar: avatarApi.change, onRemoveAvatar: avatarApi.remove, profile: { stats: coll.state.stats, owned: coll.state.owned, catalog: collection } } : {})}
+        notice={menuNotice ?? coll.notice}
+        onDismissNotice={() => {
+          setMenuNotice(null);
+          coll.dismissNotice();
+        }}
         onPlayAi={() => setScreen('ai')}
         onPlayOnline={playOnline}
         onOpenDeckBuilder={openDeckBuilder}
@@ -294,8 +374,11 @@ function Game({ collection, policyBlocked, uid, email, accountsAvailable, startS
         trainerName={uid === null || profile.status !== 'ready' ? undefined : profile.name}
         onChooseName={canChooseName ? () => setNaming(true) : undefined}
         onOpenRanking={accountsAvailable && collection !== null ? openRanking : undefined}
+        onOpenFriends={accountsAvailable && collection !== null && isOnlineAvailable() ? openFriends : undefined}
+        friendsAlerts={friendsAlerts}
       />
       {nameDialog}
+      {toast}
     </>
   );
 }

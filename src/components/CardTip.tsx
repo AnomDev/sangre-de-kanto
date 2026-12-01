@@ -14,10 +14,12 @@ interface CardTipProps {
   readonly card: Card;
   /** Si la carta está en el tablero: su casilla y el tablero, para desglosar su poder real. */
   readonly onBoard?: { readonly cell: Cell; readonly board: Board; readonly row: number; readonly col: number };
+  /** Mientras se elige en qué carta se transforma Ditto: el poder que pierde al copiarla. Muestra en qué se convertiría. */
+  readonly copyPenalty?: number;
 }
 
 /** Ficha emergente de una carta: coste, poder, qué hace su habilidad y cómo le afectan los tipos. */
-export function CardTip({ card, onBoard }: CardTipProps) {
+export function CardTip({ card, onBoard, copyPenalty }: CardTipProps) {
   const style = typeStyle(card.primaryType);
   const type = card.primaryType;
   const breakdown = onBoard === undefined ? null : typeBreakdown(onBoard.board, onBoard.row, onBoard.col);
@@ -50,6 +52,12 @@ export function CardTip({ card, onBoard }: CardTipProps) {
           {t('Base {power}', { power: card.power })}
           {bonus !== 0 && <span className={bonus > 0 ? 'text-lime-300' : 'text-red-400'}> {t('{value} habilidad', { value: signed(bonus) })}</span>}
           {(breakdown?.delta ?? 0) !== 0 && <span className={(breakdown?.delta ?? 0) > 0 ? 'text-lime-300' : 'text-red-400'}> {t('{value} tipo', { value: signed(breakdown?.delta ?? 0) })}</span>}
+        </p>
+      )}
+
+      {onBoard !== undefined && copyPenalty !== undefined && (
+        <p data-tip-copy className="mt-1.5 rounded-md border border-violet-400/60 bg-violet-950/70 px-2 py-1 text-[0.68rem] text-violet-100">
+          {t('Si Ditto se transforma en esta carta: poder base {power} (el de la carta menos {penalty}), con su misma área, habilidad y tipo.', { power: Math.max(1, card.power - copyPenalty), penalty: copyPenalty })}
         </p>
       )}
 
@@ -97,9 +105,9 @@ export function CardTip({ card, onBoard }: CardTipProps) {
 
 /**
  * Contenido del tooltip para un elemento marcado con `data-tip`: `card:<id>` (carta de la mano) o `cell:<fila>,<columna>` (carta en el tablero).
- * Devuelve null si el elemento ya no existe.
+ * Devuelve null si el elemento ya no existe. `copyPenalty` solo se indica mientras Ditto elige en qué carta transformarse.
  */
-export function tipFor(key: string, hand: readonly Card[], board: Board): ReactNode | null {
+export function tipFor(key: string, hand: readonly Card[], board: Board, copyPenalty?: number): ReactNode | null {
   if (key.startsWith('card:')) {
     const card = hand.find((item) => item.id === key.slice(5));
     return card === undefined ? null : <CardTip card={card} />;
@@ -108,7 +116,7 @@ export function tipFor(key: string, hand: readonly Card[], board: Board): ReactN
     const [row, col] = key.slice(5).split(',').map(Number);
     const cell = board[row]?.[col];
     if (cell === undefined || cell.card === null) return null;
-    return <CardTip card={cell.card} onBoard={{ cell, board, row, col }} />;
+    return <CardTip card={cell.card} onBoard={{ cell, board, row, col }} {...(copyPenalty === undefined ? {} : { copyPenalty })} />;
   }
   return null;
 }
