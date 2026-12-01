@@ -340,7 +340,7 @@ function Game({ collection, policyBlocked, uid, email, accountsAvailable, startS
   if (screen === 'friends' && collection !== null) {
     return (
       <Suspense fallback={<ScreenLoading />}>
-        <Friends friends={friends} onClose={toMenu} onAcceptInvite={acceptInvite} />
+        <Friends friends={friends} onClose={toMenu} onAcceptInvite={acceptInvite} total={collection.length} />
       </Suspense>
     );
   }

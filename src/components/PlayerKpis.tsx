@@ -1,16 +1,21 @@
 import { useEffect } from 'react';
 import { localeTag, t } from '../i18n/index.ts';
 import { useBackHandler } from '../navigation/useBackHandler.ts';
+import { formatLastSeen } from '../online/friendsModel.ts';
+import type { Presence } from '../online/friendsModel.ts';
 import { gamesPlayed, winRate } from '../online/profile.ts';
-import type { RankRow } from '../online/profile.ts';
+import type { PublicProfile } from '../online/profile.ts';
 import { UserAvatar } from './UserAvatar.tsx';
 
 interface PlayerKpisProps {
-  readonly row: RankRow;
+  /** Cifras públicas del entrenador; `position` solo viene si se abre desde el ranking. */
+  readonly row: PublicProfile & { readonly uid: string; readonly position?: number };
   /** Cartas de la Pokédex completa, para enseñar «23 / 386». */
   readonly total: number;
   /** Es la fila de quien está mirando. */
   readonly mine: boolean;
+  /** Solo desde la lista de amigos: si está conectado y cuándo fue la última vez. */
+  readonly presence?: Presence | null;
   readonly onClose: () => void;
 }
 
@@ -44,7 +49,7 @@ function Kpi({ id, label, value, tone, hint }: KpiProps) {
  * Las cifras públicas de un entrenador del ranking: partidas, victorias, empates, derrotas, porcentaje de victorias y Pokédex. Son las únicas que
  * publica cada jugador; el resto de sus estadísticas (rachas, Pokémon favoritos...) solo las puede leer él.
  */
-export function PlayerKpis({ row, total, mine, onClose }: PlayerKpisProps) {
+export function PlayerKpis({ row, total, mine, presence, onClose }: PlayerKpisProps) {
   useBackHandler(true, onClose);
   useEffect(() => {
     const onKey = (event: KeyboardEvent): void => {
@@ -68,7 +73,17 @@ export function PlayerKpis({ row, total, mine, onClose }: PlayerKpisProps) {
                 {row.name}
                 {mine && <span className="ml-1.5 text-xs font-bold text-amber-300">{t('(tú)')}</span>}
               </h2>
-              <p className="text-xs text-slate-400">{t('Puesto n.º {position} del ranking', { position: row.position })}</p>
+              {row.position !== undefined && <p className="text-xs text-slate-400">{t('Puesto n.º {position} del ranking', { position: row.position })}</p>}
+              {presence !== undefined && (
+                <p data-player-presence={presence?.online === true ? 'online' : 'offline'} className="flex items-center gap-1.5 text-xs text-slate-400">
+                  <span aria-hidden="true" className={`h-2.5 w-2.5 shrink-0 rounded-full ${presence?.online === true ? 'bg-emerald-400' : 'bg-slate-500'}`} />
+                  {presence?.online === true ? (
+                    <span className="text-emerald-300">{t('Conectado')}</span>
+                  ) : (
+                    <span data-last-seen className="text-[0.68rem]">{presence?.at != null ? t('Últ. conexión: {date}', { date: formatLastSeen(presence.at) }) : t('Últ. conexión: sin datos')}</span>
+                  )}
+                </p>
+              )}
             </div>
           </div>
           <button type="button" data-player-kpis-close onClick={onClose} aria-label={t('Cerrar')} className="shrink-0 rounded px-2 text-xl font-bold leading-none text-slate-300 hover:bg-white/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-white">

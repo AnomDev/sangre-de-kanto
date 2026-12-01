@@ -44,7 +44,12 @@ export function EmoteBar({ channel, rivalName }: EmoteBarProps) {
         )}
       </div>
       {failed && <span role="alert" className="shrink-0 text-[0.65rem] text-amber-300">{t('No se pudo enviar')}</span>}
-      {sent !== null && !failed && <span data-emote-sent aria-hidden="true" className="animate-pop shrink-0 text-lg leading-none">{sent.glyph}</span>}
+      {sent !== null && !failed && (
+        <p data-emote-sent={sent.id} aria-hidden="true" className="animate-pop inline-flex min-w-0 max-w-[45%] shrink items-center gap-1.5 rounded-full border border-emerald-400/50 bg-emerald-950/60 px-2.5 py-0.5 text-xs font-semibold text-emerald-100">
+          <span className="text-base leading-none">{sent.glyph}</span>
+          <span className="truncate">{sent.label}</span>
+        </p>
+      )}
       <div ref={box} className="relative shrink-0">
         <button
           type="button"

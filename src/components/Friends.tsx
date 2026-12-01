@@ -4,6 +4,7 @@ import type { FriendAction, FriendsApi, InviteView } from '../hooks/useFriends.t
 import { t } from '../i18n/index.ts';
 import { useBackHandler } from '../navigation/useBackHandler.ts';
 import { NAME_MAX } from '../online/profile.ts';
+import { FriendKpis } from './FriendKpis.tsx';
 import { inviteBetText } from './InviteToast.tsx';
 import { UserAvatar } from './UserAvatar.tsx';
 
@@ -12,6 +13,8 @@ interface FriendsProps {
   readonly onClose: () => void;
   /** Acepta una invitación: lleva al lobby y entra en la sala. */
   readonly onAcceptInvite: (invite: InviteView) => void;
+  /** Cartas de la Pokédex completa, para el detalle de un amigo. */
+  readonly total: number;
 }
 
 const BUTTON = 'shrink-0 rounded-lg px-2.5 py-1 text-xs font-bold focus:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:cursor-not-allowed disabled:opacity-50';
@@ -19,12 +22,14 @@ const OUTLINE = `${BUTTON} border border-slate-600 bg-slate-950 text-slate-200 h
 const SECTION = 'w-full max-w-md rounded-xl border border-slate-700 bg-slate-900/80 p-3';
 
 /** Pantalla de amigos: añadir por nombre de entrenador, contestar solicitudes, ver las invitaciones a partida y quitar amigos. */
-export function Friends({ friends, onClose, onAcceptInvite }: FriendsProps) {
+export function Friends({ friends, onClose, onAcceptInvite, total }: FriendsProps) {
   useBackHandler(true, onClose);
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<FriendAction | null>(null);
   const [confirming, setConfirming] = useState<string | null>(null);
+  const [detailUid, setDetailUid] = useState<string | null>(null);
+  const detail = friends.friends.find((friend) => friend.uid === detailUid) ?? null;
 
   const act = async (job: () => Promise<FriendAction>): Promise<void> => {
     setBusy(true);
@@ -128,8 +133,18 @@ export function Friends({ friends, onClose, onAcceptInvite }: FriendsProps) {
           <ul className="mt-2 flex flex-col gap-1.5">
             {friends.friends.map((friend) => (
               <li key={friend.uid} data-friend={friend.uid} className="flex items-center gap-2 rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5">
-                <UserAvatar uid={friend.uid} className="h-9 w-9" />
-                <span className="min-w-0 flex-1 truncate text-sm font-bold">{friend.name}</span>
+                <button type="button" data-friend-open aria-label={t('Ver estadísticas de {name}', { name: friend.name })} onClick={() => setDetailUid(friend.uid)} className="flex min-w-0 flex-1 items-center gap-2 rounded text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-white">
+                  <span className="relative shrink-0">
+                    <UserAvatar uid={friend.uid} className="h-9 w-9" />
+                    <span
+                      data-friend-status={friend.presence?.online === true ? 'online' : 'offline'}
+                      role="img"
+                      aria-label={friend.presence?.online === true ? t('Conectado') : t('Desconectado')}
+                      className={`absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-slate-950 ${friend.presence?.online === true ? 'bg-emerald-400' : 'bg-slate-500'}`}
+                    />
+                  </span>
+                  <span className="min-w-0 flex-1 truncate text-sm font-bold">{friend.name}</span>
+                </button>
                 {confirming === friend.uid ? (
                   <>
                     <button type="button" data-friend-remove-yes disabled={busy} onClick={() => { setConfirming(null); void act(() => friends.remove(friend.uid)); }} className={`${BUTTON} bg-red-500 text-white hover:bg-red-400`}>{t('Sí, quitar')}</button>
@@ -144,6 +159,7 @@ export function Friends({ friends, onClose, onAcceptInvite }: FriendsProps) {
         )}
         <p className="mt-3 text-[0.7rem] text-slate-500">{t('Para invitar a un amigo, crea una sala en el modo multijugador: mientras esperas rival verás el botón Invitar junto a cada amigo.')}</p>
       </section>
+      {detail !== null && <FriendKpis friend={detail} total={total} onClose={() => setDetailUid(null)} />}
     </main>
   );
 }

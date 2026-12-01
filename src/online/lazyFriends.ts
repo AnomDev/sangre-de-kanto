@@ -16,6 +16,10 @@ export interface FriendsBackend {
   watchFriends: Watcher;
   watchRequests: Watcher;
   watchInvites: Watcher;
+  /** Observa la presencia de la cuenta `uid` (conectada o no, y cuándo fue la última vez). */
+  watchPresence: Watcher;
+  /** Publica que `me` tiene el juego abierto; devuelve la función que lo deja desconectado. */
+  publishPresence(me: string): Unsubscribe;
 }
 
 type Store = typeof import('./friendsStore.ts');
@@ -38,6 +42,20 @@ function lazyWatch(pick: (store: Store) => Watcher): Watcher {
   };
 }
 
+function lazyPublish(me: string): Unsubscribe {
+  let cancelled = false;
+  let stop: Unsubscribe = () => undefined;
+  load()
+    .then((store) => {
+      if (!cancelled) stop = store.publishPresence(me);
+    })
+    .catch(() => undefined);
+  return () => {
+    cancelled = true;
+    stop();
+  };
+}
+
 /** Los amigos en Firebase, que solo se descarga cuando hace falta (con la sesión iniciada y el nombre elegido). */
 export const lazyFriends: FriendsBackend = {
   findUidByName: async (name) => (await load()).findUidByName(name),
@@ -51,4 +69,6 @@ export const lazyFriends: FriendsBackend = {
   watchFriends: lazyWatch((store) => store.watchFriends),
   watchRequests: lazyWatch((store) => store.watchRequests),
   watchInvites: lazyWatch((store) => store.watchInvites),
+  watchPresence: lazyWatch((store) => store.watchPresence),
+  publishPresence: lazyPublish,
 };

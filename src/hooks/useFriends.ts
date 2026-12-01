@@ -2,8 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Bet } from '../game/bets.ts';
 import { isPermissionDenied } from '../game/cloudSync.ts';
 import { ONLINE_TIMEOUT_MS, withTimeout } from '../online/connection.ts';
-import { parseInvites, parseUidSet } from '../online/friendsModel.ts';
-import type { RawInvite } from '../online/friendsModel.ts';
+import { parseInvites, parsePresence, parseUidSet } from '../online/friendsModel.ts';
+import type { Presence, RawInvite } from '../online/friendsModel.ts';
 import { lazyFriends } from '../online/lazyFriends.ts';
 import type { FriendsBackend } from '../online/lazyFriends.ts';
 import { prepareLazy } from '../online/lazyCloud.ts';
@@ -17,6 +17,8 @@ export interface FriendView {
   readonly uid: string;
   /** Nombre de entrenador (mientras se busca, `…`). */
   readonly name: string;
+  /** Si tiene el juego abierto y cuándo fue la última vez; null si no se sabe (todavía no ha llegado, o no ha abierto una versión con presencia). */
+  readonly presence?: Presence | null;
 }
 
 export interface InviteView extends FriendView {
@@ -49,6 +51,7 @@ export interface FriendsApi {
 }
 
 const NO_NAMES: Readonly<Record<string, string>> = {};
+const NO_PRESENCES: Readonly<Record<string, Presence | null>> = {};
 const CLOCK_MS = 30_000;
 
 const failure = (error: unknown): string =>
@@ -68,6 +71,7 @@ export function useFriends(uid: string | null, enabled: boolean, backend: Friend
   const [requestUids, setRequestUids] = useState<readonly string[]>([]);
   const [rawInvites, setRawInvites] = useState<unknown>(null);
   const [names, setNames] = useState<Readonly<Record<string, string>>>(NO_NAMES);
+  const [presences, setPresences] = useState<Readonly<Record<string, Presence | null>>>(NO_PRESENCES);
   const [now, setNow] = useState(() => Date.now());
   const asked = useRef(new Set<string>());
   const sentTo = useRef(new Set<string>());
@@ -84,6 +88,7 @@ export function useFriends(uid: string | null, enabled: boolean, backend: Friend
     setRequestUids([]);
     setRawInvites(null);
     setNames(NO_NAMES);
+    setPresences(NO_PRESENCES);
     setError(null);
     if (!active || uid === null) {
       setStatus('off');
@@ -113,6 +118,7 @@ export function useFriends(uid: string | null, enabled: boolean, backend: Friend
           ),
           backend.watchRequests(me, (raw) => setRequestUids(parseUidSet(raw)), fail),
           backend.watchInvites(me, (raw) => { setRawInvites(raw); setNow(Date.now()); }, fail),
+          backend.publishPresence(me),
         );
       })
       .catch(fail);
@@ -142,8 +148,23 @@ export function useFriends(uid: string | null, enabled: boolean, backend: Friend
     }
   }, [friendUids, requestUids, inviterUids, backend]);
 
+  const friendKey = friendUids.join('|');
+  useEffect(() => {
+    if (status !== 'ready' || friendKey === '') return undefined;
+    const stops = friendKey.split('|').map((other) =>
+      backend.watchPresence(
+        other,
+        (raw) => setPresences((previous) => ({ ...previous, [other]: parsePresence(raw) })),
+        () => undefined,
+      ),
+    );
+    return () => {
+      for (const stop of stops) stop();
+    };
+  }, [status, friendKey, backend]);
+
   const nameOf = useCallback((other: string): string => names[other] ?? '…', [names]);
-  const friends = useMemo(() => friendUids.map((other): FriendView => ({ uid: other, name: nameOf(other) })), [friendUids, nameOf]);
+  const friends = useMemo(() => friendUids.map((other): FriendView => ({ uid: other, name: nameOf(other), presence: presences[other] ?? null })), [friendUids, nameOf, presences]);
   const requests = useMemo(() => requestUids.map((other): FriendView => ({ uid: other, name: nameOf(other) })), [requestUids, nameOf]);
   const inviteViews = useMemo(() => invites.map((invite): InviteView => ({ uid: invite.fromUid, name: nameOf(invite.fromUid), code: invite.code, bet: invite.bet, at: invite.at })), [invites, nameOf]);
 

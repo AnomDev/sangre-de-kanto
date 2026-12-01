@@ -9,6 +9,7 @@ import type { FxMark } from './Board.tsx';
 import { tipFor } from './CardTip.tsx';
 import { CardImage, typeStyle } from './cardArt.tsx';
 import { EndSummary } from './EndSummary.tsx';
+import { EvolutionDetail } from './EvolutionDetail.tsx';
 import { Hand } from './Hand.tsx';
 import { Header } from './Header.tsx';
 import { Legend } from './Legend.tsx';
@@ -44,6 +45,8 @@ export function DuelScreen({ duel, onRestart, onReset, notices, onOpenDeckBuilde
   const evolutionPending = duel.evolutionPending ?? null;
   const [closedAtTurn, setClosedAtTurn] = useState<number | null>(null);
   const [legendOpen, setLegendOpen] = useState(false);
+  const [detailId, setDetailId] = useState<string | null>(null);
+  const detailForm = evolutionPending?.forms.find((form) => form.id === detailId) ?? null;
   const closeLegend = useCallback(() => setLegendOpen(false), []);
   const copyPenalty = copyPending === null ? undefined : (game.hands.P1.find((card) => card.id === copyPending.cardId)?.ability?.value ?? 0);
   const resolveTip = useCallback((key: string) => tipFor(key, game.hands.P1, game.board, copyPenalty), [game, copyPenalty]);
@@ -71,6 +74,10 @@ export function DuelScreen({ duel, onRestart, onReset, notices, onOpenDeckBuilde
   const labels = useLabels();
   /** El botón «atrás» del móvil: cierra la leyenda y, si no, hace lo mismo que el botón de salir (con la misma confirmación si hay una partida en curso). */
   useBackHandler(true, () => {
+    if (detailForm !== null) {
+      setDetailId(null);
+      return;
+    }
     if (copyPending !== null || evolutionPending !== null) {
       duel.cancelCopy();
       return;
@@ -123,7 +130,7 @@ export function DuelScreen({ duel, onRestart, onReset, notices, onOpenDeckBuilde
           <span className="font-bold">{t('{cardName} puede evolucionar de varias formas. Elige una:', { cardName: evolutionPending.cardName })}</span>
           <div className="flex flex-wrap items-stretch justify-center gap-1.5">
             {evolutionPending.forms.map((form) => (
-              <button key={form.id} type="button" data-evolve-form={form.id} onClick={() => duel.chooseEvolution(form.id)} className="flex items-center gap-1.5 rounded-lg border border-emerald-300/60 bg-emerald-900/70 px-2 py-1 text-left hover:border-emerald-100 hover:bg-emerald-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-white">
+              <button key={form.id} type="button" data-evolve-form={form.id} onClick={() => setDetailId(form.id)} className="flex items-center gap-1.5 rounded-lg border border-emerald-300/60 bg-emerald-900/70 px-2 py-1 text-left hover:border-emerald-100 hover:bg-emerald-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-white">
                 <span className="relative h-9 w-9 shrink-0 rounded bg-black/30">
                   <CardImage key={form.id} card={form} quality="thumb" className="absolute inset-0 h-full w-full p-0.5 text-sm" />
                 </span>
@@ -136,6 +143,17 @@ export function DuelScreen({ duel, onRestart, onReset, notices, onOpenDeckBuilde
           </div>
           <button type="button" data-evolution-cancel onClick={duel.cancelCopy} className="rounded bg-slate-700 px-2 py-1 font-bold text-slate-100 hover:bg-slate-600">{t('Cancelar')}</button>
         </div>
+      )}
+      {evolutionPending !== null && detailForm !== null && (
+        <EvolutionDetail
+          form={detailForm}
+          fromName={evolutionPending.cardName}
+          onAccept={() => {
+            setDetailId(null);
+            duel.chooseEvolution(detailForm.id);
+          }}
+          onBack={() => setDetailId(null)}
+        />
       )}
       <Legend open={legendOpen} onClose={closeLegend} />
       <TooltipLayer resolve={resolveTip} suspendBoard={duel.selectedId !== null && copyPending === null} />

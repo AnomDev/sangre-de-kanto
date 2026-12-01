@@ -27,6 +27,26 @@ export function parseUidSet(raw: unknown): string[] {
     .map(([uid]) => uid);
 }
 
+/** Si una cuenta tiene el juego abierto y cuándo fue la última vez que lo tuvo (milisegundos; null si no hay dato). */
+export interface Presence {
+  readonly online: boolean;
+  readonly at: number | null;
+}
+
+/** Lee `presence/{uid}`: null si no hay nada (el amigo no ha abierto nunca una versión con presencia) o no es fiable. */
+export function parsePresence(raw: unknown): Presence | null {
+  if (!isRecord(raw) || typeof raw.online !== 'boolean') return null;
+  const at = typeof raw.at === 'number' && Number.isFinite(raw.at) && raw.at > 0 ? raw.at : null;
+  return { online: raw.online, at };
+}
+
+/** Fecha de la última conexión como DD/MM/YYYY (hora local). */
+export function formatLastSeen(at: number): string {
+  const date = new Date(at);
+  const pad = (value: number): string => String(value).padStart(2, '0');
+  return `${pad(date.getDate())}/${pad(date.getMonth() + 1)}/${date.getFullYear()}`;
+}
+
 /** Las invitaciones vigentes de `invites/{yo}`: ignora las mal formadas, las caducadas y las que vienen de alguien que no es amigo. Las más nuevas, primero. */
 export function parseInvites(raw: unknown, now: number, friendUids: ReadonlySet<string>): RawInvite[] {
   if (!isRecord(raw)) return [];

@@ -1,4 +1,4 @@
-import { get, onValue, ref, serverTimestamp, set, update } from 'firebase/database';
+import { get, onDisconnect, onValue, ref, serverTimestamp, set, update } from 'firebase/database';
 import type { Bet } from '../game/bets.ts';
 import { NAME_PATTERN, nameKey } from './profile.ts';
 import { getFirebaseDatabase } from './firebaseService.ts';
@@ -8,6 +8,7 @@ type Unsubscribe = () => void;
 const friendsPath = (uid: string): string => `friends/${uid}`;
 const requestsPath = (uid: string): string => `friendRequests/${uid}`;
 const invitesPath = (uid: string): string => `invites/${uid}`;
+const presencePath = (uid: string): string => `presence/${uid}`;
 
 /** La cuenta que tiene reservado ese nombre de entrenador, o null si nadie lo tiene. */
 export async function findUidByName(name: string): Promise<string | null> {
@@ -64,6 +65,48 @@ function watch(path: string, onRaw: (raw: unknown) => void, onError: (error: unk
   );
 }
 
+/**
+ * Publica que `me` tiene el juego abierto y deja encargado al servidor de marcarlo como desconectado (con la hora) si se corta la conexión. Al ocultar la
+ * app lo marca desconectado y al volver, conectado. Devuelve la función que lo deja desconectado y deja de publicar. Los fallos se ignoran: la presencia
+ * es solo un adorno y no debe romper los amigos.
+ */
+export function publishPresence(me: string): Unsubscribe {
+  const database = getFirebaseDatabase();
+  const node = ref(database, presencePath(me));
+  const ignore = (): void => undefined;
+  let live = true;
+  let connected = false;
+  const mark = (online: boolean): void => {
+    set(node, { online, at: serverTimestamp() }).catch(ignore);
+  };
+  const stopConnection = onValue(
+    ref(database, '.info/connected'),
+    (snapshot) => {
+      connected = snapshot.val() === true;
+      if (!connected || !live) return;
+      onDisconnect(node)
+        .set({ online: false, at: serverTimestamp() })
+        .then(() => {
+          if (live) mark(document.visibilityState !== 'hidden');
+        })
+        .catch(ignore);
+    },
+    ignore,
+  );
+  const onVisibility = (): void => {
+    if (live && connected) mark(document.visibilityState !== 'hidden');
+  };
+  document.addEventListener('visibilitychange', onVisibility);
+  return () => {
+    live = false;
+    document.removeEventListener('visibilitychange', onVisibility);
+    stopConnection();
+    onDisconnect(node).cancel().catch(ignore);
+    mark(false);
+  };
+}
+
+export const watchPresence = (uid: string, onRaw: (raw: unknown) => void, onError: (error: unknown) => void): Unsubscribe => watch(presencePath(uid), onRaw, onError);
 export const watchFriends = (me: string, onRaw: (raw: unknown) => void, onError: (error: unknown) => void): Unsubscribe => watch(friendsPath(me), onRaw, onError);
 export const watchRequests = (me: string, onRaw: (raw: unknown) => void, onError: (error: unknown) => void): Unsubscribe => watch(requestsPath(me), onRaw, onError);
 export const watchInvites = (me: string, onRaw: (raw: unknown) => void, onError: (error: unknown) => void): Unsubscribe => watch(invitesPath(me), onRaw, onError);
