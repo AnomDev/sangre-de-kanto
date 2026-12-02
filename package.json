@@ -1,7 +1,7 @@
 {
   "name": "sangre-de-kanto",
   "private": true,
-  "version": "0.9.0",
+  "version": "0.9.1",
   "description": "Juego táctico de cartas por turnos con los 493 Pokémon de Kanto, Johto, Hoenn y Sinnoh. Contra la IA sin conexión o en línea por salas.",
   "type": "module",
   "repository": {

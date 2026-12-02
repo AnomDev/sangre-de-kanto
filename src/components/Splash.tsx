@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { t } from '../i18n/index.ts';
+import { APP_VERSION } from '../version.ts';
 
 /** Lo que dura el fundido de salida desde que el jugador toca hasta que aparece el menú. */
 export const SPLASH_LEAVE_MS = 350;
@@ -71,6 +72,11 @@ export function Splash({ onDone }: SplashProps) {
       <p data-splash-slogan className="animate-fade absolute inset-x-0 bottom-0 px-4 pt-2 text-xs text-slate-400 sm:text-sm" style={{ animationDelay: '0.9s', paddingBottom: 'max(1rem, env(safe-area-inset-bottom))' }}>
         {SPLASH_SLOGAN}
       </p>
+      {APP_VERSION !== '' && (
+        <span data-splash-version className="animate-fade absolute right-0 top-0 px-4 pt-2 text-xs tabular-nums text-slate-500 sm:text-sm" style={{ animationDelay: '0.9s', paddingTop: 'max(0.5rem, env(safe-area-inset-top))' }}>
+          v{APP_VERSION}
+        </span>
+      )}
     </main>
   );
 }
