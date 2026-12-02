@@ -4,10 +4,12 @@ Con el plugin `@capgo/capacitor-updater`, quien ya tenga la APK recibe cada vers
 
 ## Cómo le llega al jugador
 
-1. Abre el juego: la app comprueba si hay versión nueva y la descarga en segundo plano.
-2. La versión nueva se activa cuando el jugador sale de la app (la manda a segundo plano o la cierra).
-3. La siguiente vez que la abre, ya tiene la versión nueva. Es decir, la primera apertura tras publicar sigue enseñando la antigua.
-4. Si una versión nueva no llega a arrancar (no avisa de que está lista en 10 segundos), la app vuelve sola a la anterior.
+1. Abre el juego: la app comprueba si hay versión nueva (`src/liveUpdate.ts`), la descarga y **la activa al momento**, con un reinicio rápido de la app. No hace falta salir y volver a entrar.
+2. Cada versión se intenta una sola vez: si una versión nueva no llega a arrancar (no avisa de que está lista en 10 segundos), el plugin vuelve solo a la anterior y la app no insiste con esa misma.
+3. Sin red o sin versión nueva, no pasa nada: se sigue con la que hay.
+4. Como respaldo, el modo `atBackground` del plugin sigue activo en `capacitor.config.ts`.
+
+La APK 0.9 solo recibe esta lógica a partir del bundle 0.10.2: la primera vez que se pasa a ese bundle hace falta el ciclo antiguo (abrir, esperar unos segundos, salir y volver a entrar).
 
 Solo se actualiza el juego (la parte web). Cambios nativos (plugins, permisos, icono, versión de Android) siguen necesitando una APK nueva. Las reglas de Firebase no dependen de esto: al publicarlas valen para todos al instante.
 

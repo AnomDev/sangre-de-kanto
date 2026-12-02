@@ -198,3 +198,23 @@ test('NO SE ROMPE LO ANTERIOR: perfil, nombre, colección y salas siguen con sus
   allowed(write(root, 'rooms/KKKKK', { status: 'waiting', hostId: playerId(BOB) }, auth(BOB)), 'crear una sala propia');
   denied(write(root, 'rooms/KKKKK', { status: 'waiting', hostId: playerId(ALICE) }, auth(BOB)), 'crear una sala a nombre de otro');
 });
+
+test('SOBRE DIARIO: packAt solo cambia con la hora del servidor, pasadas 8 horas, y no se puede quitar', () => {
+  const H8 = 8 * 60 * 60 * 1000;
+  const account = (packAt?: number) => world({ users: { [ALICE]: { owned: { '25': 1 }, meta: '{}', at: NOW, ...(packAt === undefined ? {} : { packAt }) } } });
+  const path = `users/${ALICE}/packAt`;
+  allowed(write(account(), path, NOW, auth(ALICE)), 'el primer sobre');
+  allowed(write(account(NOW - H8), path, NOW, auth(ALICE)), 'justo a las 8 horas');
+  denied(write(account(NOW - H8 + 1), path, NOW, auth(ALICE)), 'falta un milisegundo');
+  denied(write(account(NOW - H8), path, NOW - 1, auth(ALICE)), 'una hora que no es la del servidor');
+  denied(write(account(NOW - H8), path, NOW + 1000, auth(ALICE)), 'una hora del futuro');
+  denied(write(account(NOW - 1000), path, NOW - 500, auth(ALICE)), 'cambiarla sin esperar');
+  denied(write(account(NOW - 1000), path, null, auth(ALICE)), 'borrar la hora del sobre');
+  denied(write(account(NOW - 1000), `users/${ALICE}`, { owned: { '25': 1 }, meta: '{}', at: NOW }, auth(ALICE)), 'reescribir la cuenta sin la hora del sobre');
+  allowed(write(account(NOW - 1000), `users/${ALICE}`, { owned: { '25': 2 }, meta: '{}', packAt: NOW - 1000, at: NOW }, auth(ALICE)), 'guardar la colección repitiendo la hora');
+  denied(write(account(), path, NOW, auth(BOB)), 'abrir el sobre de otro');
+  denied(write(account(), path, 'ahora', auth(ALICE)), 'una hora que no es un número');
+  const open = { [`users/${ALICE}/owned`]: { '25': 2 }, [`users/${ALICE}/meta`]: '{}', [`users/${ALICE}/packAt`]: NOW, [`users/${ALICE}/at`]: NOW };
+  multi(account(NOW - H8), open, auth(ALICE)).forEach((verdict, index) => allowed(verdict, `abrir el sobre (ruta ${index})`));
+  assert.ok(multi(account(NOW - H8 + 1), open, auth(ALICE)).some((verdict) => !verdict.ok), 'abrirlo antes de tiempo se rechaza');
+});

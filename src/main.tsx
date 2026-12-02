@@ -10,8 +10,8 @@ import './theme.css';
 installAndroidBack();
 
 if (Capacitor.isNativePlatform()) {
-  import('@capgo/capacitor-updater')
-    .then(({ CapacitorUpdater }) => CapacitorUpdater.notifyAppReady())
+  import('./liveUpdate.ts')
+    .then(({ applyLiveUpdate }) => applyLiveUpdate())
     .catch(() => undefined);
 }
 

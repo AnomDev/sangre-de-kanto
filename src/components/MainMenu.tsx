@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { OwnedCounts } from '../game/drops.ts';
+import { canOpenPack, formatClock, formatRemaining, packReadyAt, packRemainingMs } from '../game/packs.ts';
 import type { PlayerStats } from '../game/stats.ts';
 import type { Card } from '../game/types.ts';
 import type { AvatarResult } from '../hooks/useAvatar.ts';
@@ -46,6 +47,11 @@ interface MainMenuProps {
   readonly onOpenFriends?: (() => void) | undefined;
   /** Solicitudes de amistad e invitaciones a partida que esperan respuesta. */
   readonly friendsAlerts?: number | undefined;
+  /**
+   * Sobre diario: `packAt` es la hora (del servidor) del último sobre abierto y `serverNow` la hora actual del servidor (null mientras no se conoce). Ausente = no hay sobres en
+   * esta versión. Con `signedIn` falso el botón invita a iniciar sesión (el reloj del servidor solo se usa con cuenta).
+   */
+  readonly pack?: { readonly signedIn: boolean; readonly packAt: number | undefined; readonly unlimited?: boolean; readonly serverNow: () => number | null; readonly onOpen: () => void } | undefined;
 }
 
 const BUTTON = 'menu-btn w-full px-4 py-3 text-left text-base font-bold focus:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:cursor-not-allowed disabled:opacity-50';
@@ -57,6 +63,7 @@ const ICONS = {
   deck: <path d="M8 4h9a2 2 0 0 1 2 2v11M5 7h9a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2Z" />,
   shop: <path d="M7 8h10l1 12H6L7 8Zm2 0a3 3 0 0 1 6 0M9 13h6" />,
   ranking: <path d="M8 4h8v5a4 4 0 0 1-8 0V4ZM8 6H5v1a3 3 0 0 0 3 3m8-4h3v1a3 3 0 0 1-3 3M12 13v4m-3 3h6" />,
+  pack: <path d="M4 8h16v12H4V8Zm-1-4h18v4H3V4Zm9 0v16M12 4C9 0 6 3 9 4m3 0c3-4 6-1 3 0" />,
 } as const;
 
 function MenuIcon({ name }: { readonly name: keyof typeof ICONS }) {
@@ -77,11 +84,46 @@ const SYNC_TEXT: Readonly<Record<'saving' | 'synced' | 'error', { readonly text:
 
 const unavailableAvatar = (): Promise<AvatarResult> => Promise.resolve({ ok: false, message: t('No disponible ahora mismo.') });
 
+/** Botón del sobre diario. Lleva su propio contador de un segundo para que solo se repinte él, no todo el menú. */
+function PackButton({ pack }: { readonly pack: NonNullable<MainMenuProps['pack']> }) {
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    const timer = window.setInterval(() => setTick((value) => value + 1), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+  const now = pack.signedIn ? pack.serverNow() : null;
+  const ready = now !== null && (pack.unlimited === true || canOpenPack(pack.packAt, now));
+  const note = !pack.signedIn
+    ? t('Inicia sesión para recibir un sobre de 5 cartas cada 8 horas.')
+    : now === null
+      ? t('Conectando con el servidor…')
+      : ready
+        ? t('¡Tienes un sobre listo! Ábrelo y descubre 5 cartas.')
+        : t('Próximo sobre en {time} (a las {clock}, hora de España).', { time: formatRemaining(packRemainingMs(pack.packAt, now)), clock: formatClock(packReadyAt(pack.packAt)) });
+  return (
+    <button
+      type="button"
+      data-menu-pack
+      data-pack-ready={ready ? 'true' : 'false'}
+      disabled={pack.signedIn && !ready}
+      onClick={pack.onOpen}
+      style={{ '--i': 2 } as React.CSSProperties}
+      className={`${BUTTON} menu-btn-shop text-slate-100 ${ready ? 'ring-2 ring-amber-300/80' : ''}`}
+    >
+      <MenuIcon name="pack" />
+      <span className="min-w-0 flex-1">
+        {t('Sobre diario')}
+        <span data-pack-note className={`block text-xs font-medium ${ready ? 'text-amber-300' : 'text-slate-400'}`}>{note}</span>
+      </span>
+    </button>
+  );
+}
+
 /**
  * Pantalla inicial: elegir entre jugar contra la IA o en modo multijugador. Arriba a la derecha, dos botones: Ajustes (solo el icono: idioma y sonido) y
  * «Mi cuenta» (foto, nombre, correo, estadísticas y amigos; sin sesión lleva a iniciarla).
  */
-export function MainMenu({ hasCollection, onlineConfigured, deckIsCustom, collectionProgress, account, onOpenAccount, avatar, onChangeAvatar, onRemoveAvatar, profile, notice, onDismissNotice, onPlayAi, onPlayOnline, onOpenDeckBuilder, onOpenShop, trainerName, onChooseName, onOpenRanking, onOpenFriends, friendsAlerts = 0 }: MainMenuProps) {
+export function MainMenu({ hasCollection, onlineConfigured, deckIsCustom, collectionProgress, account, onOpenAccount, avatar, onChangeAvatar, onRemoveAvatar, profile, notice, onDismissNotice, onPlayAi, onPlayOnline, onOpenDeckBuilder, onOpenShop, trainerName, onChooseName, onOpenRanking, onOpenFriends, friendsAlerts = 0, pack }: MainMenuProps) {
   const needsAccount = account !== undefined && account.email === null;
   const onlineNote = !hasCollection
     ? t('Necesita la Pokédex descargada (ahora juegas con el mazo básico).')
@@ -201,6 +243,7 @@ export function MainMenu({ hasCollection, onlineConfigured, deckIsCustom, collec
             <span data-online-note className="block text-xs font-medium opacity-80">{onlineNote}</span>
           </span>
         </button>
+        {pack !== undefined && <PackButton pack={pack} />}
         {onOpenDeckBuilder !== undefined && (
           <button type="button" data-menu-deck onClick={onOpenDeckBuilder} style={{ '--i': 2 } as React.CSSProperties} className={`${BUTTON} menu-btn-deck text-slate-100`}>
             <MenuIcon name="deck" />

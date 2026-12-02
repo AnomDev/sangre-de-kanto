@@ -13,7 +13,7 @@ export interface BetPanelProps {
   readonly rivalName: string;
   /** La Pokédex completa, para poner nombre e imagen a cada carta. */
   readonly catalog: readonly Card[];
-  /** Colección del perdedor entre la que elige el ganador (null si no se pudo leer). */
+  /** Cartas del mazo con el que jugó el perdedor (y que puede entregar) entre las que elige el ganador; null si no se pudo leer. */
   readonly pool: Owned | null;
   readonly required: number;
   /** Cartas que se eligieron, cuando ya se eligió. */
@@ -76,14 +76,14 @@ function Chooser({ bet, rivalName, catalog, pool, required, working, error, onSu
     return (
       <>
         <p data-bet-note className="text-sm text-slate-300">
-          {pool === null ? t('No se pudo leer la colección de {rivalName}, así que no hay cartas que cobrar.', { rivalName: rivalName }) : t('{rivalName} no tiene cartas que pueda entregar sin quedarse sin mazo: no hay nada que cobrar.', { rivalName: rivalName })}
+          {pool === null ? t('No se pudo leer la colección de {rivalName}, así que no hay cartas que cobrar.', { rivalName: rivalName }) : t('{rivalName} no tiene cartas de su mazo que pueda entregar sin quedarse sin mazo: no hay nada que cobrar.', { rivalName: rivalName })}
         </p>
         <div className="flex justify-center"><button type="button" data-bet-close onClick={onClose} className={`${BUTTON} bg-slate-700 text-white hover:bg-slate-600`}>{t('Cerrar')}</button></div>
       </>
     );
   }
   const chosen = pickCount(choice);
-  const check = validatePicks(pool, catalog, choice, bet);
+  const check = validatePicks(pool, catalog, choice, bet, false);
   const change = (id: string, delta: number): void => {
     setMessage(null);
     const next = { ...choice };
@@ -97,7 +97,7 @@ function Chooser({ bet, rivalName, catalog, pool, required, working, error, onSu
     const next: Record<string, number> = {};
     let guard = 0;
     while (pickCount(next) < required && guard++ < 400) {
-      const card = available.find((item) => canPick(pool, catalog, next, item.id, bet));
+      const card = available.find((item) => canPick(pool, catalog, next, item.id, bet, false));
       if (card === undefined) break;
       next[card.id] = (next[card.id] ?? 0) + 1;
     }
@@ -109,7 +109,7 @@ function Chooser({ bet, rivalName, catalog, pool, required, working, error, onSu
   };
   return (
     <>
-      <p className="text-sm text-slate-300">{t('Elige')}{' '}<span data-bet-required className="font-bold text-amber-300">{cards(required)}</span>{' '}{t('de la colección de {rivalName}. Se las llevarás a tu colección.', { rivalName: rivalName })}</p>
+      <p className="text-sm text-slate-300">{t('Elige')}{' '}<span data-bet-required className="font-bold text-amber-300">{cards(required)}</span>{' '}{t('del mazo con el que ha jugado {rivalName}. Se las llevarás a tu colección.', { rivalName: rivalName })}</p>
       <div className="flex items-center justify-between gap-2 text-xs">
         <span data-bet-count className={`font-bold tabular-nums ${chosen === required ? 'text-emerald-300' : 'text-slate-200'}`}>{t('{chosen}/{required} elegidas', { chosen: chosen, required: required })}</span>
         <button type="button" data-bet-best onClick={best} className="rounded-lg border border-slate-600 bg-slate-900 px-2.5 py-1 font-semibold text-slate-200 hover:border-slate-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-white">{t('Elegir las mejores')}</button>
@@ -118,8 +118,8 @@ function Chooser({ bet, rivalName, catalog, pool, required, working, error, onSu
         {available.map((card) => {
           const have = pool[card.id] ?? 0;
           const taken = choice[card.id] ?? 0;
-          const addable = canPick(pool, catalog, choice, card.id, bet);
-          const blockedWhy = addable ? null : whyNotPick(pool, catalog, choice, card, bet);
+          const addable = canPick(pool, catalog, choice, card.id, bet, false);
+          const blockedWhy = addable ? null : whyNotPick(pool, catalog, choice, card, bet, false);
           const hint = blockedWhy ?? t('Elegir una copia de {name}', { name: card.name });
           return (
             <li key={card.id} data-bet-pick={card.id} data-taken={taken} className={`flex flex-col items-center gap-0.5 rounded-lg border-2 bg-slate-950 p-1 ${typeStyle(card.primaryType).border} ${taken > 0 ? 'ring-2 ring-emerald-400/80' : ''}`}>

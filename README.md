@@ -32,12 +32,13 @@
 | 🌐 **Multijugador online** | Salas con código, lobby público y **apuestas de cartas**, sobre Firebase y sin servidor propio. |
 | 🧬 **Evoluciones y Ditto** | Evoluciona a tus Pokémon en el tablero (y elige la forma de Eevee y compañía) y transforma a Ditto en cualquier carta. |
 | 🎁 **Colección** | Cada victoria te da una carta. Completa la Pokédex, cámbiala en la tienda y arma tu mazo. |
+| 📦 **Sobre diario** | Cada 8 horas, con tu cuenta, puedes **cortar un sobre «Booster pack»** de 5 cartas deslizando el dedo por su borde. Las cartas poderosas se desvelan con su propia animación. |
 | 📊 **Estadísticas** | Partidas, rachas, victoria más abultada, Pokémon más utilizado y mucho más. |
 | 🌍 **Español e inglés** | Cambia de idioma en **Ajustes**, al instante y sin perder la partida. |
 | 🏆 **Ranking** | Elige tu nombre de entrenador (una sola vez, para siempre) y compite por las victorias. |
 | 🔊 **Sonido** | Efectos sintetizados y el grito de cada Pokémon, a un volumen bajo para que no tape nada. Se silencia con el botón del altavoz o con la tecla **M**. |
 | 📱 **Hecho para el móvil** | Táctil, rápido y con zonas seguras: arrastra las cartas con el dedo. |
-| 📦 **App Android (APK)** | Se empaqueta con Capacitor para instalarla en el móvil como una app más. Última versión: [`SangreDeKanto-0.9.apk`](releases/SangreDeKanto-0.9.apk). |
+| 📦 **App Android (APK)** | Se empaqueta con Capacitor para instalarla en el móvil como una app más. Última versión: [`SangreDeKanto-0.9.apk`](releases/SangreDeKanto-0.9.apk). **Se actualiza sola** al abrirla ([cómo funciona](docs/ACTUALIZACIONES.md)). |
 
 <br>
 
@@ -125,6 +126,14 @@ Cuándo la juegas importa más que si la juegas: con el tablero vacío el handic
 
 ### 🎁 Premios
 Cada **victoria** te da una carta: la probabilidad depende de su coste y de lo que ya tengas, y una *garantía anti mala suerte* asegura que, tarde o temprano, caiga una carta poco común. **La IA escala contigo:** al principio es más torpe y mejora a medida que completas la Pokédex.
+
+### 📦 Sobre diario
+Con la sesión iniciada, cada **8 horas** (con el reloj del servidor) puedes abrir un sobre de **5 cartas**. No se acumulan: si no lo abres, sigue habiendo uno solo esperando.
+
+- **Se abre cortando:** desliza el dedo (o el ratón) en horizontal por el borde de arriba del sobre; una línea luminosa sigue al dedo y, al recorrer casi todo el ancho, el sobre se abre y salen las cartas. También hay un botón para abrirlo sin cortar.
+- **Reglas de las cartas:** las cuatro primeras salen como un premio de victoria; la última tiene algo más de probabilidad de ser poderosa (coste 3, legendarias y singulares), sin que sea lo normal.
+- **Cartas poderosas:** la carta tiembla y se ilumina con rayos, gira despacio, se desvela poco a poco y estalla con un anillo de luz y confeti.
+- **Cuenta de pruebas:** la cuenta `admin` abre sobres sin esperar, para poder probar esta mecánica.
 
 ### 🔨 Constructor de mazos
 Un mazo lleva **15 cartas** (7 de coste 1, 5 de coste 2 y 3 de coste 3) y **como máximo 2 copias iguales**. En tu colección, en cambio, puedes tener todas las copias que quieras. **Con la sesión iniciada, tu mazo se guarda en tu cuenta** y lo tienes en cualquier dispositivo.

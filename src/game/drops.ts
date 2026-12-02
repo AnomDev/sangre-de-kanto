@@ -157,22 +157,24 @@ export function aiPool(catalog: readonly Card[], distinctOwned: number, needed: 
   return [...catalog];
 }
 
-function weightOf(card: Card, owned: OwnedCounts): number {
-  const base = DROP_CONFIG.cardMultipliers[card.id] ?? 1;
+/** Con `rareBoost` > 1, las cartas que el ajuste fino hace más difíciles (multiplicador < 1: legendarios, singulares, líneas pseudolegendarias) suben hacia 1 sin pasarse. */
+function weightOf(card: Card, owned: OwnedCounts, rareBoost = 1): number {
+  const configured = DROP_CONFIG.cardMultipliers[card.id] ?? 1;
+  const base = configured < 1 ? Math.min(1, configured * rareBoost) : configured;
   return Math.max(0, base) * ((owned[card.id] ?? 0) === 0 ? DROP_CONFIG.unownedMultiplier : 1);
 }
 
 /** Probabilidad de que la siguiente carta sea de cada coste y de cada carta, ya normalizada. Con `minCost` solo cuentan los costes altos. */
-export function dropOdds(catalog: readonly Card[], owned: OwnedCounts, minCost = 1): { readonly card: Card; readonly chance: number }[] {
-  const costs = Object.keys(DROP_CONFIG.costWeights).map(Number).filter((cost) => cost >= minCost);
+export function dropOdds(catalog: readonly Card[], owned: OwnedCounts, minCost = 1, costWeights: Readonly<Record<number, number>> = DROP_CONFIG.costWeights, rareBoost = 1): { readonly card: Card; readonly chance: number }[] {
+  const costs = Object.keys(costWeights).map(Number).filter((cost) => cost >= minCost);
   const groups = costs
-    .map((cost) => ({ cost, cards: catalog.filter((card) => card.cost === cost && weightOf(card, owned) > 0), weight: DROP_CONFIG.costWeights[cost] ?? 0 }))
+    .map((cost) => ({ cost, cards: catalog.filter((card) => card.cost === cost && weightOf(card, owned, rareBoost) > 0), weight: costWeights[cost] ?? 0 }))
     .filter((group) => group.cards.length > 0 && group.weight > 0);
   const total = groups.reduce((sum, group) => sum + group.weight, 0);
   const odds: { card: Card; chance: number }[] = [];
   for (const group of groups) {
-    const inside = group.cards.reduce((sum, card) => sum + weightOf(card, owned), 0);
-    for (const card of group.cards) odds.push({ card, chance: (group.weight / total) * (weightOf(card, owned) / inside) });
+    const inside = group.cards.reduce((sum, card) => sum + weightOf(card, owned, rareBoost), 0);
+    for (const card of group.cards) odds.push({ card, chance: (group.weight / total) * (weightOf(card, owned, rareBoost) / inside) });
   }
   return odds;
 }

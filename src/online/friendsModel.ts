@@ -61,11 +61,11 @@ export function parsePresence(raw: unknown): Presence | null {
   return { online: raw.online, at };
 }
 
-/** Fecha de la última conexión como DD/MM/YYYY (hora local). */
+/** Fecha y hora de la última conexión como DD/MM/YYYY HH:MM (hora local). */
 export function formatLastSeen(at: number): string {
   const date = new Date(at);
   const pad = (value: number): string => String(value).padStart(2, '0');
-  return `${pad(date.getDate())}/${pad(date.getMonth() + 1)}/${date.getFullYear()}`;
+  return `${pad(date.getDate())}/${pad(date.getMonth() + 1)}/${date.getFullYear()} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
 /** Las invitaciones vigentes de `invites/{yo}`: ignora las mal formadas, las caducadas y las que vienen de alguien que no es amigo. Las más nuevas, primero. */

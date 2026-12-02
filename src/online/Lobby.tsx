@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
-import { BET_OPTIONS, betLabel, maxGiveable } from '../game/bets.ts';
+import { BET_OPTIONS, betLabel, deckStake, maxGiveable } from '../game/bets.ts';
 import type { Bet, Owned } from '../game/bets.ts';
 import { buildPokemonDeck } from '../game/pokemonCards.ts';
 import { materializeDeck } from '../game/deckbuilder.ts';
@@ -191,11 +191,11 @@ export function Lobby({ collection, catalog = NO_CARDS, owned = NO_OWNED, myDeck
     };
   }, [available, waitingCode, playerId]);
 
-  const dealDeck = () => {
+  const buildDeck = (): readonly Card[] => {
     const deck = myDeck === null ? buildPokemonDeck(collection) : materializeDeck(myDeck, collection);
     const problem = onlineDeckProblem(deck);
     if (problem !== null) throw new Error(problem);
-    return dealOpeningHand(deck);
+    return deck;
   };
 
   const cannotAfford = (value: Bet): string => t('No puedes aceptar una apuesta de {value} {v2}: sin quedarte sin mazo solo puedes perder {giveable}.', { value: value, v2: value === 1 ? t('carta') : t('cartas'), giveable: giveable });
@@ -217,8 +217,9 @@ export function Lobby({ collection, catalog = NO_CARDS, owned = NO_OWNED, myDeck
         setError(NOT_SYNCED);
         return;
       }
-      const request = { name: sanitizeRoomName(roomName), bet, isPublic, ...(bet > 0 ? { stake: owned } : {}) };
-      const { code } = await withTimeout(createRoom(playerId, name, dealDeck(), request), ONLINE_TIMEOUT_MS, (late) => void leaveRoomData(late.code));
+      const deck = buildDeck();
+      const request = { name: sanitizeRoomName(roomName), bet, isPublic, ...(bet > 0 ? { stake: deckStake(deck, owned, catalog) } : {}) };
+      const { code } = await withTimeout(createRoom(playerId, name, dealOpeningHand(deck), request), ONLINE_TIMEOUT_MS, (late) => void leaveRoomData(late.code));
       if (!alive.current) {
         void leaveRoomData(code);
         return;
@@ -258,7 +259,8 @@ export function Lobby({ collection, catalog = NO_CARDS, owned = NO_OWNED, myDeck
         setError(NOT_SYNCED);
         return;
       }
-      const joined = await withTimeout(joinRoom(code, playerId, name, dealDeck(), roomBet > 0 ? owned : undefined), ONLINE_TIMEOUT_MS);
+      const deck = buildDeck();
+      const joined = await withTimeout(joinRoom(code, playerId, name, dealOpeningHand(deck), roomBet > 0 ? deckStake(deck, owned, catalog) : undefined), ONLINE_TIMEOUT_MS);
       if (alive.current) onEnter({ code: joined.code, seat: 'P2' });
     } catch (failure) {
       setError(describeOnlineError(failure, blockedRef.current));

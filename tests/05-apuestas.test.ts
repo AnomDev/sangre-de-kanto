@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { BET_OPTIONS, OWES_MAX_AGE_MS, applyBetLoss, applyBetWin, canAffordBet, canPick, clearOwes, expiredOwes, maxGiveable, pickCount, registerOwe, requiredPicks, validatePicks, whyNotPick } from '../src/game/bets.ts';
+import { BET_OPTIONS, OWES_MAX_AGE_MS, applyBetLoss, applyBetWin, canAffordBet, canPick, clearOwes, deckStake, expiredOwes, maxGiveable, pickCount, registerOwe, requiredPicks, validatePicks, whyNotPick } from '../src/game/bets.ts';
 import type { Picks } from '../src/game/bets.ts';
 import { initialCollection } from '../src/game/collection.ts';
 import type { CollectionState } from '../src/game/collection.ts';
 import { canFieldDeck } from '../src/game/deckbuilder.ts';
 import { seededRng } from '../src/game/deck.ts';
 import { STARTER_COLLECTION } from '../src/game/drops.ts';
+import { buildPokemonDeck, pokedexId } from '../src/game/pokemonCards.ts';
 import { catalog, randomOwned, totalCopies } from './_util.ts';
 
 const stateOf = (owned: Record<string, number>): CollectionState => ({ ...initialCollection(), owned });
@@ -144,3 +145,31 @@ test('las deudas se anotan una vez, se limpian y caducan a los 3 días', () => {
   const lost = applyBetLoss(a, catalog, 'AAAAA', {});
   assert.equal(registerOwe(lost.state, 'AAAAA', 5), lost.state, 'una sala ya cobrada no vuelve a deberse');
 });
+
+test('solo se pone en juego el mazo con el que se juega, no el resto de la colección', () => {
+  const rng = seededRng(36);
+  for (let index = 0; index < 200; index++) {
+    const owned = randomOwned(rng, 20 + Math.floor(rng() * 120));
+    const deck = buildPokemonDeck(catalog.filter((card) => (owned[card.id] ?? 0) > 0), rng);
+    const stake = deckStake(deck, owned, catalog);
+    const inDeck: Record<string, number> = {};
+    for (const card of deck) inDeck[String(pokedexId(card))] = (inDeck[String(pokedexId(card))] ?? 0) + 1;
+    for (const [id, copies] of Object.entries(stake)) {
+      assert.ok(copies >= 1 && copies <= (inDeck[id] ?? 0), 'carta fuera del mazo: ' + id);
+      assert.ok(copies <= (owned[id] ?? 0), 'más copias de las que tiene');
+    }
+    assert.ok(canFieldDeck(Object.fromEntries(Object.entries(owned).map(([id, copies]) => [id, copies - (stake[id] ?? 0)])), catalog), 'entregándolo todo se queda sin mazo');
+    for (const bet of [1, 5] as const) {
+      assert.equal(requiredPicks(stake, catalog, bet, false), Math.min(bet, pickCount(stake)));
+      const picks: Record<string, number> = {};
+      for (let guard = 0; guard < 50; guard++) {
+        const next = catalog.find((card) => canPick(stake, catalog, picks, card.id, bet, false));
+        if (next === undefined) break;
+        picks[next.id] = (picks[next.id] ?? 0) + 1;
+      }
+      assert.deepEqual(validatePicks(stake, catalog, picks, bet, false), { ok: true });
+      for (const card of catalog) if ((stake[card.id] ?? 0) === 0) assert.equal(validatePicks(stake, catalog, { [card.id]: 1 }, 1, false).ok, false, 'se puede elegir una carta que no está en el mazo');
+    }
+  }
+});
+

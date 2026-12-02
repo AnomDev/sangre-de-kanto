@@ -138,9 +138,40 @@ export class CloudSync {
 
   private onRemote(raw: unknown): void {
     const remote = fromCloud(raw, this.options.catalog);
-    if (remote === null || this.pending > 0 || fingerprint(remote) === fingerprint(this.options.getLatest())) return;
+    if (remote === null || this.pending > 0) return;
+    const latest = this.options.getLatest();
+    if (fingerprint(remote) === fingerprint(latest)) {
+      // lo único que puede diferir es la hora del sobre (la fija el servidor): se recoge sin avisar
+      if (remote.packAt !== undefined && remote.packAt !== latest.packAt) this.options.onAdopt({ ...latest, packAt: remote.packAt });
+      return;
+    }
     this.options.onAdopt(remote);
     this.options.onNotice(t('Tu colección se ha actualizado desde otro dispositivo.'));
+  }
+
+  /**
+   * Ejecuta una escritura especial (abrir un sobre) detrás de lo que ya hubiera pendiente y antes de lo que venga después. Mientras corre, los avisos de la nube sobre lo
+   * que ella misma escribe no se toman por cambios de otro dispositivo. Si todavía no se ha podido leer la nube, lo primero es leerla. Rechaza si la acción falla.
+   */
+  exclusive<T>(action: () => Promise<T>): Promise<T> {
+    this.pending += 1;
+    this.options.onStatus('saving');
+    const run = async (): Promise<T> => {
+      try {
+        if (!this.connected && !(await this.attemptConnect(false))) throw new Error(t('sin lectura previa de la nube'));
+        const result = await this.limit(action());
+        this.pending -= 1;
+        if (this.pending === 0) this.options.onStatus('synced');
+        return result;
+      } catch (error) {
+        this.pending -= 1;
+        if (this.pending === 0) this.options.onStatus(isPermissionDenied(error) ? 'synced' : 'error');
+        throw error;
+      }
+    };
+    const result = this.queue.then(run, run);
+    this.queue = result.then(() => true, () => false);
+    return result;
   }
 
   /**

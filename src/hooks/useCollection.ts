@@ -2,8 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { browserStorage, claimReward, distinctOwned, loadCollection, ownedCards, saveCollection, trackProgress, withAllCards } from '../game/collection.ts';
 import type { ClaimRequest, CollectionState, Reward } from '../game/collection.ts';
 import { scopedStorage } from '../game/cloudCollection.ts';
-import { CloudSync } from '../game/cloudSync.ts';
+import { CloudSync, isPermissionDenied } from '../game/cloudSync.ts';
 import type { SyncStatus } from '../game/cloudSync.ts';
+import { canOpenPack, rollPack } from '../game/packs.ts';
+import type { PackResult } from '../game/packs.ts';
 import { applyBetLoss, applyBetWin, clearOwes, expiredOwes, registerOwe } from '../game/bets.ts';
 import type { Picks } from '../game/bets.ts';
 import { tradeCards } from '../game/trade.ts';
@@ -11,6 +13,7 @@ import type { TradeRequest, TradeResult } from '../game/trade.ts';
 import type { Card } from '../game/types.ts';
 import { ONLINE_TIMEOUT_MS, withTimeout } from '../online/connection.ts';
 import { lazyCloud, prepareLazy } from '../online/lazyCloud.ts';
+import { lazyPack } from '../online/lazyPack.ts';
 import { t } from '../i18n/index.ts';
 
 export type { SyncStatus } from '../game/cloudSync.ts';
@@ -33,6 +36,10 @@ export interface CollectionApi {
   readonly cards: readonly Card[];
   /** Cartas distintas que tienes. */
   readonly distinct: number;
+  /** Hora actual del SERVIDOR (ms), o null si todavía no se conoce (sin cuenta o sin conexión). */
+  serverNow(): number | null;
+  /** Abre el sobre diario: lo comprueba con el reloj del servidor, suma sus cartas y las guarda junto con la hora de apertura. Solo con cuenta. */
+  openPack(unlimited?: boolean): Promise<PackResult>;
   /** Premia una partida terminada. Devuelve el premio, o null si esa partida ya estaba premiada. */
   claim(request: ClaimRequest): Reward | null;
   /** Hace un cambio en la tienda y lo guarda. Devuelve el resultado, con el motivo si no se pudo. */
@@ -64,6 +71,7 @@ export function useCollection(catalog: readonly Card[] | null, uid: string | nul
   const [status, setStatus] = useState<'loading' | 'ready'>(uid === null || catalog === null ? 'ready' : 'loading');
   const [sync, setSync] = useState<SyncStatus>(uid === null ? 'local' : 'synced');
   const [notice, setNotice] = useState<string | null>(null);
+  const [offset, setOffset] = useState<number | null>(null);
   const latest = useRef(state);
   const cloud = useRef<CloudSync | null>(null);
 
@@ -101,6 +109,15 @@ export function useCollection(catalog: readonly Card[] | null, uid: string | nul
       cloud.current = null;
     };
   }, [uid, catalog, storage, adopt]);
+
+  useEffect(() => {
+    if (uid === null || catalog === null) return undefined;
+    const stop = lazyPack.watchOffset(setOffset);
+    return () => {
+      stop();
+      setOffset(null);
+    };
+  }, [uid, catalog]);
 
   useEffect(() => {
     if (uid === null || sync !== 'error') return undefined;
@@ -171,6 +188,31 @@ export function useCollection(catalog: readonly Card[] | null, uid: string | nul
     [commit],
   );
 
+  const serverNow = useCallback((): number | null => (offset === null ? null : Date.now() + offset), [offset]);
+
+  const openPack = useCallback(async (unlimited = false): Promise<PackResult> => {
+    const link = cloud.current;
+    if (uid === null || catalog === null || link === null) return { ok: false, message: t('Necesitas una cuenta para abrir sobres.') };
+    if (offset === null) return { ok: false, message: t('Todavía no se ha podido leer la hora del servidor. Inténtalo de nuevo en unos segundos.') };
+    try {
+      const outcome = await link.exclusive(async () => {
+        const now = Date.now() + offset;
+        const before = latest.current;
+        if (!unlimited && !canOpenPack(before.packAt, now)) return { kind: 'wait' as const };
+        const rolled = rollPack(before, catalog, now);
+        if (rolled.cards.length === 0) return { kind: 'empty' as const };
+        const packAt = await lazyPack.write(uid, rolled.state);
+        adopt({ ...rolled.state, packAt });
+        return { kind: 'opened' as const, cards: rolled.cards };
+      });
+      if (outcome.kind === 'wait') return { ok: false, message: t('Todavía no toca abrir otro sobre.') };
+      if (outcome.kind === 'empty') return { ok: false, message: t('No hay cartas para el sobre: falta la Pokédex.') };
+      return { ok: true, cards: outcome.cards };
+    } catch (error) {
+      return { ok: false, message: isPermissionDenied(error) ? t('El servidor no ha aceptado abrir el sobre. Puede que aún no toque o que falten por publicar las reglas nuevas (database.rules.json).') : t('No se pudo abrir el sobre: comprueba tu conexión e inténtalo de nuevo.') };
+    }
+  }, [uid, catalog, offset, adopt]);
+
   const owned = useMemo(() => ownedCards(cards, state), [cards, state]);
-  return { state, status, sync, notice, dismissNotice, flush, setDeck, cards: owned, distinct: distinctOwned(state), claim, trade, grantAll, registerOwe: registerDebt, clearOwe: clearDebt, settleLoss, settleWin, expiredDebts };
+  return { state, status, sync, notice, dismissNotice, flush, setDeck, cards: owned, distinct: distinctOwned(state), serverNow, openPack, claim, trade, grantAll, registerOwe: registerDebt, clearOwe: clearDebt, settleLoss, settleWin, expiredDebts };
 }

@@ -38,6 +38,7 @@ const DeckBuilder = lazy(() => import('./components/DeckBuilder.tsx').then((modu
 const Shop = lazy(() => import('./components/Shop.tsx').then((module) => ({ default: module.Shop })));
 const Ranking = lazy(() => import('./components/Ranking.tsx').then((module) => ({ default: module.Ranking })));
 const Friends = lazy(() => import('./components/Friends.tsx').then((module) => ({ default: module.Friends })));
+const PackOpening = lazy(() => import('./components/PackOpening.tsx').then((module) => ({ default: module.PackOpening })));
 const OnlineGame = lazy(() => import('./online/OnlineGame.tsx').then((module) => ({ default: module.OnlineGame })));
 
 /** Cuánto tiempo se esconde una invitación a la que se ha respondido «Espera». */
@@ -175,7 +176,7 @@ export default function App() {
   );
 }
 
-type Screen = 'menu' | 'ai' | 'online' | 'shop' | 'ranking' | 'friends';
+type Screen = 'menu' | 'ai' | 'online' | 'shop' | 'ranking' | 'friends' | 'pack';
 
 /** Lo que la pantalla de cuenta necesita saber del jugador para enseñar sus estadísticas (se fija al abrirla: la partida no corre mientras tanto). */
 interface AccountProfile {
@@ -278,6 +279,10 @@ function Game({ collection, policyBlocked, uid, email, accountsAvailable, startS
     if (accountsAvailable && uid === null) onOpenAccount('ranking', t('Para ver el ranking y aparecer en él necesitas una cuenta.'));
     else setScreen('ranking');
   };
+  const openPack = (): void => {
+    if (uid === null) onOpenAccount('menu', t('Para recibir sobres necesitas una cuenta: el reloj del servidor decide cuándo toca el siguiente.'));
+    else setScreen('pack');
+  };
   const openFriends = (): void => {
     if (accountsAvailable && uid === null) onOpenAccount('friends', t('Para tener amigos e invitarlos a una partida necesitas una cuenta.'));
     else if (profile.status === 'ready' && profile.name === null) {
@@ -342,6 +347,16 @@ function Game({ collection, policyBlocked, uid, email, accountsAvailable, startS
         }}
       />
       </Suspense>
+    );
+  }
+  if (screen === 'pack' && uid !== null && collection !== null) {
+    return (
+      <>
+        <Suspense fallback={<ScreenLoading />}>
+          <PackOpening onOpen={() => coll.openPack(isTestAccount(profileName))} onClose={toMenu} />
+        </Suspense>
+        {replyToast}
+      </>
     );
   }
   if (screen === 'shop' && collection !== null) {
@@ -419,6 +434,7 @@ function Game({ collection, policyBlocked, uid, email, accountsAvailable, startS
         onOpenRanking={accountsAvailable && collection !== null ? openRanking : undefined}
         onOpenFriends={accountsAvailable && collection !== null && isOnlineAvailable() ? openFriends : undefined}
         friendsAlerts={friendsAlerts}
+        pack={accountsAvailable && collection !== null ? { signedIn: uid !== null, packAt: coll.state.packAt, unlimited: isTestAccount(profileName), serverNow: coll.serverNow, onOpen: openPack } : undefined}
       />
       {nameDialog}
       {toast}

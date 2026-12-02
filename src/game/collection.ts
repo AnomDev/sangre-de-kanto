@@ -53,10 +53,15 @@ export interface CollectionState {
   readonly seen?: readonly string[];
   /** Euros gastados en la tienda de trueque (lo que costó todo lo que has comprado). Ausente hasta el primer cambio. */
   readonly spent?: number;
+  /** Hora del SERVIDOR (ms) a la que se abrió el último sobre diario. Ausente = todavía no has abierto ninguno. Solo existe en cuentas. */
+  readonly packAt?: number;
 }
 
 /** Lo que se guarda del mazo propio (nada si no hay), igual en el navegador y en la nube. */
 export const deckField = (state: CollectionState): { readonly deck?: readonly string[] } => (state.deck === undefined ? {} : { deck: state.deck });
+
+/** Tope de una hora de servidor válida (año 2200): evita números imposibles en datos manipulados. */
+export const MAX_PACK_AT = 7_258_118_400_000;
 
 /** Tope de lo que se anota como gastado (no es una regla de juego: evita números imposibles en datos manipulados). */
 export const MAX_SPENT = 100_000_000;
@@ -178,7 +183,8 @@ export function parseCollection(raw: string | null, catalog: readonly Card[]): C
         ? [...new Set(parsed.seen.filter((id): id is string => typeof id === 'string' && known.has(id)))].sort(byPokedexNumber)
         : [];
     const spent = typeof parsed.spent === 'number' && Number.isInteger(parsed.spent) && parsed.spent > 0 ? Math.min(parsed.spent, MAX_SPENT) : 0;
-    return { owned, pity: { uncommon, rare }, online: { day, drops }, claimed, ...(owes.length === 0 ? {} : { owes }), ...(stats === undefined ? {} : { stats }), ...(deck === undefined ? {} : { deck }), ...(seen.length === 0 ? {} : { seen }), ...(spent === 0 ? {} : { spent }) };
+    const packAt = typeof parsed.packAt === 'number' && Number.isInteger(parsed.packAt) && parsed.packAt > 0 && parsed.packAt < MAX_PACK_AT ? parsed.packAt : 0;
+    return { owned, pity: { uncommon, rare }, online: { day, drops }, claimed, ...(owes.length === 0 ? {} : { owes }), ...(stats === undefined ? {} : { stats }), ...(deck === undefined ? {} : { deck }), ...(seen.length === 0 ? {} : { seen }), ...(spent === 0 ? {} : { spent }), ...(packAt === 0 ? {} : { packAt }) };
   } catch {
     return null;
   }
@@ -207,7 +213,7 @@ export function loadCollection(catalog: readonly Card[], storage: CollectionStor
 export function saveCollection(state: CollectionState, storage: CollectionStorage | null = browserStorage()): boolean {
   if (storage === null) return false;
   try {
-    storage.setItem(COLLECTION_STORAGE_KEY, JSON.stringify({ v: STORAGE_VERSION, owned: state.owned, pity: state.pity, online: state.online, claimed: state.claimed, ...(state.owes === undefined || state.owes.length === 0 ? {} : { owes: state.owes }), ...(state.stats === undefined ? {} : { stats: state.stats }), ...deckField(state), ...progressFields(state) }));
+    storage.setItem(COLLECTION_STORAGE_KEY, JSON.stringify({ v: STORAGE_VERSION, owned: state.owned, pity: state.pity, online: state.online, claimed: state.claimed, ...(state.owes === undefined || state.owes.length === 0 ? {} : { owes: state.owes }), ...(state.stats === undefined ? {} : { stats: state.stats }), ...deckField(state), ...progressFields(state), ...(state.packAt === undefined ? {} : { packAt: state.packAt }) }));
     return true;
   } catch {
     return false;

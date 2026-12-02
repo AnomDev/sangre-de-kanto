@@ -6,11 +6,12 @@
       "$uid": {
         ".read": "auth != null && auth.uid === $uid",
         ".write": "auth != null && auth.uid === $uid",
-        ".validate": "newData.hasChildren(['owned', 'meta'])",
+        ".validate": "newData.hasChildren(['owned', 'meta']) && (!data.child('packAt').exists() || newData.child('packAt').exists())",
         "owned": {
           "$cardId": { ".validate": "$cardId.matches(/^[0-9]{1,3}$/) && newData.isNumber() && newData.val() >= 1 && newData.val() <= 99" }
         },
         "meta": { ".validate": "newData.isString() && newData.val().length <= 12000" },
+        "packAt": { ".validate": "newData.isNumber() && newData.val() <= now && (!data.exists() || newData.val() === data.val() || (newData.val() === now && (data.val() + 28800000 <= now || root.child('names').child('admin').val() === auth.uid)))" },
         "at": { ".validate": "newData.isNumber()" },
         "$other": { ".validate": false }
       }

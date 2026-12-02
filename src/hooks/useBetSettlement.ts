@@ -12,7 +12,7 @@ import { t } from '../i18n/index.ts';
 export interface BetSettlement {
   readonly bet: Bet;
   readonly phase: BetPhase;
-  /** Colección del perdedor entre la que elige el ganador (null si no se pudo leer). */
+  /** Cartas del mazo con el que jugó el perdedor (y que puede entregar) entre las que elige el ganador; null si no se pudo leer. */
   readonly pool: Owned | null;
   /** Cuántas cartas debe elegir el ganador. */
   readonly required: number;
@@ -74,12 +74,12 @@ export function useBetSettlement({ code, playerId, rivalId, gameWinner, catalog,
   }, [phase, settled, playerId, code]);
 
   const pool = rivalId === null || info === null ? null : (info.stakes[rivalId] ?? null);
-  const required = useMemo(() => (pool === null ? 0 : requiredPicks(pool, catalog, bet)), [pool, catalog, bet]);
+  const required = useMemo(() => (pool === null ? 0 : requiredPicks(pool, catalog, bet, false)), [pool, catalog, bet]);
 
   const submit = useCallback(
     async (picks: Picks): Promise<string | null> => {
       if (pool === null) return t('No se pudo leer la colección de tu rival.');
-      const check = validatePicks(pool, catalog, picks, bet);
+      const check = validatePicks(pool, catalog, picks, bet, false);
       if (!check.ok) return check.message;
       setWorking(true);
       setError(null);

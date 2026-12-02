@@ -1,6 +1,6 @@
 import { DROP_CONFIG } from './drops.ts';
 import { canFieldDeck } from './deckbuilder.ts';
-import { DECK_COMPOSITION } from './pokemonCards.ts';
+import { DECK_COMPOSITION, pokedexId } from './pokemonCards.ts';
 import type { CollectionState } from './collection.ts';
 import { recordBet } from './stats.ts';
 import type { Card } from './types.ts';
@@ -25,7 +25,8 @@ export const pickCount = (picks: Picks): number => Object.values(picks).reduce((
  * Cuántas cartas puede entregar como máximo quien tiene `owned` sin quedarse sin mazo posible (7 cartas distintas de coste 1, 5 de coste 2 y
  * 3 de coste 3). Las copias repetidas siempre se pueden dar; la última copia de una carta solo si sobran cartas distintas de su coste.
  */
-export function maxGiveable(owned: Owned, catalog: readonly Card[]): number {
+export function maxGiveable(owned: Owned, catalog: readonly Card[], retain = true): number {
+  if (!retain) return pickCount(owned);
   if (!canFieldDeck(owned, catalog)) return 0;
   let extraCopies = 0;
   const distinctByCost: Record<number, number> = {};
@@ -44,7 +45,7 @@ export function maxGiveable(owned: Owned, catalog: readonly Card[]): number {
 export const canAffordBet = (owned: Owned, catalog: readonly Card[], bet: Bet): boolean => bet === 0 || maxGiveable(owned, catalog) >= bet;
 
 /** Cuántas cartas debe elegir el ganador de la colección del perdedor: la apuesta, o todas las que pueda dar si tiene menos. */
-export const requiredPicks = (owned: Owned, catalog: readonly Card[], bet: Bet): number => Math.min(bet, maxGiveable(owned, catalog));
+export const requiredPicks = (owned: Owned, catalog: readonly Card[], bet: Bet, retain = true): number => Math.min(bet, maxGiveable(owned, catalog, retain));
 
 function without(owned: Owned, picks: Picks): Record<string, number> {
   const result: Record<string, number> = { ...owned };
@@ -58,10 +59,10 @@ function without(owned: Owned, picks: Picks): Record<string, number> {
 }
 
 /** Se puede añadir una copia más de `id` a la elección: el perdedor la tiene, no se pasa de la apuesta y no le deja sin mazo. */
-export function canPick(owned: Owned, catalog: readonly Card[], picks: Picks, id: string, bet: Bet): boolean {
+export function canPick(owned: Owned, catalog: readonly Card[], picks: Picks, id: string, bet: Bet, retain = true): boolean {
   if ((owned[id] ?? 0) <= (picks[id] ?? 0)) return false;
-  if (pickCount(picks) >= requiredPicks(owned, catalog, bet)) return false;
-  return canFieldDeck(without(owned, { ...picks, [id]: (picks[id] ?? 0) + 1 }), catalog);
+  if (pickCount(picks) >= requiredPicks(owned, catalog, bet, retain)) return false;
+  return !retain || canFieldDeck(without(owned, { ...picks, [id]: (picks[id] ?? 0) + 1 }), catalog);
 }
 
 export type PicksCheck = { readonly ok: true } | { readonly ok: false; readonly message: string };
@@ -70,13 +71,13 @@ export type PicksCheck = { readonly ok: true } | { readonly ok: false; readonly 
  * Por qué no se puede añadir una copia más de `card` a la elección (null si se puede). Sigue las mismas reglas que `canPick`, pero con el motivo para enseñárselo
  * al jugador: el rival no tiene más copias, ya se eligieron todas las que tocan, o dar esa carta le dejaría sin cartas distintas de su coste para armar el mazo.
  */
-export function whyNotPick(owned: Owned, catalog: readonly Card[], picks: Picks, card: Pick<Card, 'id' | 'cost' | 'name'>, bet: Bet): string | null {
+export function whyNotPick(owned: Owned, catalog: readonly Card[], picks: Picks, card: Pick<Card, 'id' | 'cost' | 'name'>, bet: Bet, retain = true): string | null {
   if ((owned[card.id] ?? 0) <= (picks[card.id] ?? 0)) {
     return (picks[card.id] ?? 0) > 0 ? t('Ya has elegido todas las copias que tiene tu rival de esta carta.') : t('Tu rival no tiene esta carta.');
   }
-  const need = requiredPicks(owned, catalog, bet);
+  const need = requiredPicks(owned, catalog, bet, retain);
   if (pickCount(picks) >= need) return t('Ya has elegido las {need} cartas que te tocan. Quita alguna para cambiar la elección.', { need: need });
-  if (canFieldDeck(without(owned, { ...picks, [card.id]: (picks[card.id] ?? 0) + 1 }), catalog)) return null;
+  if (!retain || canFieldDeck(without(owned, { ...picks, [card.id]: (picks[card.id] ?? 0) + 1 }), catalog)) return null;
   const minimum = DECK_COMPOSITION[card.cost] ?? 0;
   return t('Tu rival se quedaría sin mazo: necesita al menos {minimum} cartas distintas de coste {cost} y, si te llevas {name}, no le llegarían.', { minimum: minimum, cost: card.cost, name: card.name });
 }
@@ -85,18 +86,42 @@ export function whyNotPick(owned: Owned, catalog: readonly Card[], picks: Picks,
  * Comprueba la elección del ganador sobre la colección del perdedor: solo cartas que tiene, sin pasarse de las copias, justo el número
  * que toca (`requiredPicks`) y sin dejarle sin cartas para armar un mazo.
  */
-export function validatePicks(owned: Owned, catalog: readonly Card[], picks: Picks, bet: Bet): PicksCheck {
+export function validatePicks(owned: Owned, catalog: readonly Card[], picks: Picks, bet: Bet, retain = true): PicksCheck {
   const known = new Set(catalog.map((card) => card.id));
   for (const [id, count] of Object.entries(picks)) {
     if (!known.has(id) || !Number.isInteger(count) || count < 1) return { ok: false, message: t('La elección no es válida.') };
     if (count > (owned[id] ?? 0)) return { ok: false, message: t('Has elegido una carta que tu rival no tiene.') };
   }
-  const need = requiredPicks(owned, catalog, bet);
+  const need = requiredPicks(owned, catalog, bet, retain);
   const have = pickCount(picks);
   if (have > need) return { ok: false, message: t('Solo puedes elegir {need} {v2}.', { need: need, v2: need === 1 ? t('carta') : t('cartas') }) };
   if (have < need) return { ok: false, message: t('Te faltan {v1} por elegir.', { v1: need - have }) };
-  if (!canFieldDeck(without(owned, picks), catalog)) return { ok: false, message: t('Con esa elección tu rival se quedaría sin cartas para armar un mazo.') };
+  if (retain && !canFieldDeck(without(owned, picks), catalog)) return { ok: false, message: t('Con esa elección tu rival se quedaría sin cartas para armar un mazo.') };
   return { ok: true };
+}
+
+/**
+ * Lo que un jugador pone en juego en una sala con apuesta: SOLO cartas del mazo con el que juega (número de Pokédex -> copias), nunca el resto de su
+ * colección. Se reparte de forma que, aunque el rival se lleve todo lo publicado, a este jugador le siga quedando un mazo posible: por eso quien cobra
+ * valida su elección sobre esta lista sin tener que conocer la colección entera (`retain = false` en `validatePicks`, `canPick` y `requiredPicks`).
+ */
+export function deckStake(deck: readonly Card[], owned: Owned, catalog: readonly Card[]): Record<string, number> {
+  const inDeck: Record<string, number> = {};
+  for (const card of deck) {
+    const number = pokedexId(card);
+    if (number !== null) inDeck[String(number)] = (inDeck[String(number)] ?? 0) + 1;
+  }
+  const stake: Record<string, number> = {};
+  const grant = (id: string): boolean => {
+    if ((stake[id] ?? 0) >= (inDeck[id] ?? 0) || (stake[id] ?? 0) >= (owned[id] ?? 0)) return false;
+    if (!canFieldDeck(without(owned, { ...stake, [id]: (stake[id] ?? 0) + 1 }), catalog)) return false;
+    stake[id] = (stake[id] ?? 0) + 1;
+    return true;
+  };
+  const ids = Object.keys(inDeck);
+  for (const id of ids) while ((stake[id] ?? 0) < (owned[id] ?? 0) - 1 && grant(id));
+  for (const id of ids) while (grant(id));
+  return stake;
 }
 
 /** Códigos de sala cuya apuesta se recuerda, y cuánto tiempo (ms) antes de olvidarla si nadie la resuelve. */
