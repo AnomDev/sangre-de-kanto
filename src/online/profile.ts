@@ -1,4 +1,5 @@
 import { seenCount } from '../game/collection.ts';
+import { isTestAccount } from '../game/collection.ts';
 import type { CollectionState } from '../game/collection.ts';
 import { percent } from '../game/stats.ts';
 import { t } from '../i18n/index.ts';
@@ -81,13 +82,13 @@ export interface RankRow extends PublicProfile {
 
 /**
  * Ordena a los jugadores para el ranking: más victorias primero; a igualdad, menos derrotas, más empates, más cartas en la Pokédex y, por último, el nombre
- * (así el orden es siempre el mismo). Los perfiles que no son fiables se descartan.
+ * (así el orden es siempre el mismo). Los perfiles que no son fiables se descartan, igual que el de la cuenta de pruebas, que no sale en el ranking.
  */
 export function rankProfiles(entries: readonly { readonly uid: string; readonly raw: unknown }[]): RankRow[] {
   const profiles: { readonly uid: string; readonly profile: PublicProfile }[] = [];
   for (const entry of entries) {
     const profile = parseProfile(entry.raw);
-    if (profile !== null) profiles.push({ uid: entry.uid, profile });
+    if (profile !== null && !isTestAccount(profile.name)) profiles.push({ uid: entry.uid, profile });
   }
   profiles.sort((a, b) => b.profile.wins - a.profile.wins || a.profile.losses - b.profile.losses || b.profile.draws - a.profile.draws || b.profile.dex - a.profile.dex || a.profile.name.localeCompare(b.profile.name, 'en'));
   return profiles.map(({ uid, profile }, index) => ({ ...profile, uid, position: index + 1 }));

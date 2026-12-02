@@ -18,7 +18,7 @@ interface FriendKpisProps {
 
 type State = { readonly status: 'loading' } | { readonly status: 'error' } | { readonly status: 'ready'; readonly profile: PublicProfile };
 
-/** Vista detalle de un amigo: las mismas cifras p\u00fablicas que en el ranking, m\u00e1s si est\u00e1 conectado y su \u00faltima conexi\u00f3n. */
+/** Vista detalle de un amigo: las mismas cifras públicas que en el ranking, más si está conectado y su última conexión. */
 export function FriendKpis({ friend, total, onClose, backend = lazyProfile }: FriendKpisProps) {
   const [state, setState] = useState<State>({ status: 'loading' });
 
@@ -44,7 +44,7 @@ export function FriendKpis({ friend, total, onClose, backend = lazyProfile }: Fr
   return (
     <div data-player-kpis role="dialog" aria-modal="true" aria-label={friend.name} onClick={onClose} className="fixed inset-0 z-40 flex items-center justify-center bg-black/70 p-4">
       <p role={state.status === 'error' ? 'alert' : 'status'} onClick={(event) => event.stopPropagation()} className={`rounded-xl border border-slate-600 bg-slate-900 px-4 py-3 text-sm ${state.status === 'error' ? 'text-amber-300' : 'animate-pulse text-slate-300'}`}>
-        {state.status === 'error' ? t('No se pudieron cargar las estad\u00edsticas de {name}.', { name: friend.name }) : t('Cargando estad\u00edsticas\u2026')}
+        {state.status === 'error' ? t('No se pudieron cargar las estadísticas de {name}.', { name: friend.name }) : t('Cargando estadísticas…')}
       </p>
     </div>
   );

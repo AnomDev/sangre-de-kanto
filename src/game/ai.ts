@@ -31,6 +31,10 @@ export interface MoveEvaluation {
     readonly pawnLevels: number;
     readonly netPower: number;
     readonly flippedRows: number;
+    /** Poder que la jugada le quita a sus propias cartas (solo Mewtwo): una carta destruida cuenta con todo su poder. */
+    readonly selfHarm: number;
+    /** Filas que iba ganando y la jugada le hace perder o empatar (solo puede pasar por el handicap de Mewtwo). */
+    readonly lostRows: number;
   };
 }
 
@@ -47,6 +51,8 @@ function touchedRows(position: Position, extra: readonly Position[]): Set<number
  * Puntuación de una jugada concreta simulando el estado resultante (`previewPlay` trabaja sobre una copia):
  * +10 por casilla neutral conquistada, +20 por casilla robada, +5 por nivel de peón ganado en casillas propias,
  * +3 por punto de poder neto ganado en la fila de la carta y +15 por cada fila que pasa de perderse o empatarse a ganarse.
+ * Lo único que puede hacerle daño a la propia IA es Mewtwo (`BACKLASH`): por eso resta 3 por cada punto de poder que pierdan sus cartas y 15 por cada fila que
+ * iba ganando y deja de ganar.
  *
  * El poder neto es la ventaja de la IA sobre el rival en esa fila después de la jugada menos la de antes, de modo que
  * un buff aliado o un debuff al rival cuentan igual que el poder de la propia carta. Las demás filas afectadas por
@@ -70,13 +76,19 @@ export function evaluateMove(state: GameState, move: Move): MoveEvaluation | nul
   const netPower = rowDiff(after[move.row], player) - rowDiff(before[move.row], player);
   let flippedRows = 0;
   for (const row of rows) if (rowDiff(before[row], player) <= 0 && rowDiff(after[row], player) > 0) flippedRows++;
+  let selfHarm = 0;
+  for (const change of preview.powerChanges) if (change.owner === player && change.delta < 0) selfHarm += change.kind === 'destroy' ? change.before : -change.delta;
+  let lostRows = 0;
+  for (let row = 0; row < before.length; row++) if (rowDiff(before[row], player) > 0 && rowDiff(after[row], player) <= 0) lostRows++;
   const score =
     conquered * AI_WEIGHTS.conquer +
     stolen * AI_WEIGHTS.steal +
     pawnLevels * AI_WEIGHTS.pawn +
     netPower * AI_WEIGHTS.power +
-    flippedRows * AI_WEIGHTS.rowFlipBonus;
-  return { move, score, breakdown: { conquered, stolen, pawnLevels, netPower, flippedRows } };
+    flippedRows * AI_WEIGHTS.rowFlipBonus -
+    selfHarm * AI_WEIGHTS.power -
+    lostRows * AI_WEIGHTS.rowFlipBonus;
+  return { move, score, breakdown: { conquered, stolen, pawnLevels, netPower, flippedRows, selfHarm, lostRows } };
 }
 
 /** Evalúa todas las jugadas legales (carta de la mano + casilla válida) ordenadas de mejor a peor. */

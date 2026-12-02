@@ -128,7 +128,7 @@ export function DuelScreen({ duel, onRestart, onReset, notices, onOpenDeckBuilde
       {evolutionPending !== null && (
         <div data-evolution-pending role="dialog" aria-label={t('Elige la forma de la evolución')} className="flex w-full max-w-[var(--game-w)] flex-col items-center gap-1.5 rounded-lg border border-emerald-400/70 bg-emerald-950/80 px-3 py-2 text-xs text-emerald-100">
           <span className="font-bold">{t('{cardName} puede evolucionar de varias formas. Elige una:', { cardName: evolutionPending.cardName })}</span>
-          <div className="flex flex-wrap items-stretch justify-center gap-1.5">
+          <div className="flex max-h-[38vh] flex-wrap items-stretch justify-center gap-1.5 overflow-y-auto">
             {evolutionPending.forms.map((form) => (
               <button key={form.id} type="button" data-evolve-form={form.id} onClick={() => setDetailId(form.id)} className="flex items-center gap-1.5 rounded-lg border border-emerald-300/60 bg-emerald-900/70 px-2 py-1 text-left hover:border-emerald-100 hover:bg-emerald-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-white">
                 <span className="relative h-9 w-9 shrink-0 rounded bg-black/30">

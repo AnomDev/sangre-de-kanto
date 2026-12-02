@@ -51,13 +51,28 @@ export function evolvedForm(card: Pick<Card, 'id'>, into?: string): Card | null 
   return options.find((form) => form.id === into) ?? null;
 }
 
-/** Poder mínimo que gana una carta al evolucionar: evolucionar nunca deja el poder igual (hay Pokémon cuya forma evolucionada tiene el mismo ataque base). */
+/** Poder que gana una carta con cada evolución que se hace sobre el tablero, además del que ya tenga su nueva forma en el catálogo. */
 export const EVOLUTION_POWER_GAIN = 1;
 
-/** La carta que queda en el tablero al evolucionar `from`: su forma evolucionada (la elegida con `into`), con al menos `EVOLUTION_POWER_GAIN` más de poder base que antes. */
-export function evolveCard(from: Pick<Card, 'id' | 'power'>, into?: string): Card | null {
+/**
+ * Poder de más que lleva una carta del tablero respecto a la de su Pokémon en el catálogo por las evoluciones que se le han hecho (0 si no ha evolucionado,
+ * si es una copia de Ditto o si no está en el catálogo).
+ */
+export function evolutionBonus(card: Pick<Card, 'id' | 'power' | 'copyOf'>): number {
+  if (card.copyOf !== undefined) return 0;
+  const own = catalog.get(card.id);
+  return own === undefined ? 0 : Math.max(0, card.power - own.power);
+}
+
+/**
+ * La carta que queda en el tablero al evolucionar `from`: su forma evolucionada (la elegida con `into`), con el poder de esa forma más `EVOLUTION_POWER_GAIN` por
+ * esta evolución más lo que `from` ya hubiera ganado por las anteriores. Así recorrer la línea entera (Charmander, Charmeleon, Charizard) da +2, y jugar
+ * directamente la forma intermedia y evolucionarla solo +1. Nunca queda por debajo de `from` más `EVOLUTION_POWER_GAIN`.
+ */
+export function evolveCard(from: Pick<Card, 'id' | 'power' | 'copyOf'>, into?: string): Card | null {
   const form = evolvedForm(from, into);
-  return form === null ? null : { ...form, power: Math.max(form.power, from.power + EVOLUTION_POWER_GAIN) };
+  if (form === null) return null;
+  return { ...form, power: Math.max(form.power + evolutionBonus(from) + EVOLUTION_POWER_GAIN, from.power + EVOLUTION_POWER_GAIN) };
 }
 
 /** Se puede jugar `inHand` sobre `onBoard` para evolucionarla: es el mismo Pokémon (aunque sea otra copia) y tiene forma evolucionada. */

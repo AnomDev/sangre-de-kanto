@@ -164,6 +164,11 @@ export function cellPower(cell: Cell): number {
   return cell.card === null ? 0 : cell.card.power + (cell.bonus ?? 0);
 }
 
+/** Filas que hay que ir perdiendo al jugar una carta RESET (Arceus) para que salte el reseteo. Una fila vacía o empatada no cuenta como perdida. */
+export const RESET_LOST_ROWS = 1;
+/** Poder con el que queda una carta RESET (Arceus) cuando salta el reseteo. */
+export const RESET_POWER = 4;
+
 interface AbilityResult {
   readonly board: Board;
   readonly powerChanges: PowerChange[];
@@ -171,7 +176,7 @@ interface AbilityResult {
 
 /**
  * Ejecuta la habilidad `onPlay` de `card` (ya colocada en row, col) sobre las cartas del tablero.
- * Una carta rival cuyo poder efectivo llega a 0 o menos se destruye: sale del tablero y su casilla
+ * Una carta cuyo poder efectivo llega a 0 o menos se destruye (casi siempre una rival; con BACKLASH, una tuya): sale del tablero y su casilla
  * vuelve a su dueño con 1 peón.
  */
 function applyAbility(board: Board, card: Card, row: number, col: number, player: PlayerId): AbilityResult {
@@ -234,6 +239,50 @@ function applyAbility(board: Board, card: Card, row: number, col: number, player
   } else if (type === 'SELF_SURGE') {
     const allies = everyCell().filter((target) => !isSelf(target) && holds(target, true)).length;
     if (allies > 0) shift({ row, col }, allies * value);
+  } else if (type === 'BACKLASH') {
+    for (const target of everyCell()) if (target.row !== row && holds(target, true)) shift(target, -value);
+  } else if (type === 'BLESSING') {
+    for (const target of everyCell()) if (target.row !== row && holds(target, true)) shift(target, value);
+  } else if (type === 'CLEAR_SKY') {
+    for (const target of everyCell()) {
+      const cell = next[target.row][target.col];
+      const distance = player === 'P1' ? target.col : BOARD_COLS - 1 - target.col;
+      if (distance >= value || isSelf(target) || !holds(target, true) || cell.card === null || cell.owner === null) continue;
+      const before = cellPower(cell);
+      next[target.row][target.col] = { owner: cell.owner, pawns: 1, card: null };
+      powerChanges.push({ ...target, kind: 'destroy', delta: -before, before, after: 0, card: cell.card, owner: cell.owner });
+    }
+  } else if (type === 'PHOENIX_PACT') {
+    let victim: Position | null = null;
+    let victimPower = 0;
+    for (const target of everyCell()) {
+      if (isSelf(target) || !holds(target, true)) continue;
+      const power = cellPower(next[target.row][target.col]);
+      if (victim === null || power > victimPower) {
+        victim = target;
+        victimPower = power;
+      }
+    }
+    if (victim !== null) {
+      const lost = next[victim.row][victim.col];
+      next[victim.row][victim.col] = { owner: otherPlayer(player), pawns: 1, card: null };
+      powerChanges.push({ ...victim, kind: 'destroy', delta: -victimPower, before: victimPower, after: 0, card: lost.card as Card, owner: player });
+    }
+  } else if (type === 'RESET') {
+    const without = next.map((cells, r) => cells.map((cell, c): Cell => (r === row && c === col ? { owner: player, pawns: 0, card: null } : cell)));
+    const rival = otherPlayer(player);
+    const lostRows = scoreBoard(without).rows.filter((score) => score.winner === rival).length;
+    if (lostRows >= RESET_LOST_ROWS) {
+      for (const target of everyCell()) {
+        const cell = next[target.row][target.col];
+        if (isSelf(target) || cell.card === null || cell.owner === null || cell.card.cost < value) continue;
+        const before = cellPower(cell);
+        next[target.row][target.col] = { owner: cell.owner, pawns: 1, card: null };
+        powerChanges.push({ ...target, kind: 'destroy', delta: -before, before, after: 0, card: cell.card, owner: cell.owner });
+      }
+      const delta = RESET_POWER - cellPower(next[row][col]);
+      if (delta !== 0) shift({ row, col }, delta);
+    }
   }
   return { board: next, powerChanges };
 }

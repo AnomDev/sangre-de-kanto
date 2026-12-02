@@ -319,7 +319,7 @@ test('los legendarios y singulares de Johto y Hoenn tienen habilidades potentes,
 test('las habilidades a medida solo usan los diez tipos de habilidad que existen, con valores de 1 a 4', () => {
   const valid = new Set(['BUFF_ALLIES', 'DEBUFF_ENEMIES', 'ROW_COMMANDER', 'ROW_BLAST', 'GLOBAL_BUFF', 'GLOBAL_DEBUFF', 'SMITE', 'DRAIN', 'SELF_SURGE', 'TRANSFORM']);
   const entries = Object.entries(pokemon.SIGNATURE_ABILITIES);
-  assert.equal(entries.length, 63, 'las 22 de Kanto más 41 nuevas (25 evoluciones finales y 16 legendarios)');
+  assert.equal(entries.length, 103, 'las 63 anteriores (22 de Kanto, evoluciones finales y legendarios) más 40 de Johto y Hoenn: cartas gordas de coste 3 y finales fuertes de coste 2');
   for (const [id, ability] of entries) {
     assert.ok(valid.has(ability.type), `${id}: ${ability.type}`);
     assert.ok(Number.isInteger(ability.value) && ability.value >= 1 && ability.value <= 4, `${id}: valor ${ability.value}`);

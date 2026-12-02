@@ -475,7 +475,7 @@ test('reglas de Firebase: cada cuenta solo toca lo suyo, todo exige sesión y no
   const stake = room.stakes.$playerId.$cardId['.validate'];
   assert.match(stake, /root\.child\('users'\)\.child\(auth\.uid\)\.child\('owned'\)\.child\(\$cardId\)\.val\(\)/, 'lo apostado se compara con lo guardado en la cuenta de quien escribe');
   assert.match(stake, /newData\.val\(\) <= root/);
-  assert.ok(Object.keys(rules.rules).filter(key => !key.startsWith('.')).sort().join() === 'hands,lobby,names,profiles,rooms,users', 'solo estos seis nodos (names y profiles son el índice de nombres y el perfil público del ranking)');
+  assert.equal(Object.keys(rules.rules).filter(key => !key.startsWith('.')).sort().join(), 'avatars,friendRequests,friends,hands,inviteReplies,invites,lobby,names,presence,profiles,rooms,users', 'solo estos doce nodos: los seis del juego (names y profiles son el índice de nombres y el perfil público del ranking) y los de fotos, amigos, solicitudes, invitaciones, respuestas y presencia');
 });
 
 test('el nodo de la cuenta que escribe el código cumple las reglas: forma, rango de ids y tamaño', () => {

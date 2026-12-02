@@ -13,9 +13,15 @@ export interface FriendsBackend {
   removeFriend(me: string, friend: string): Promise<void>;
   sendInvite(me: string, to: string, code: string, bet: Bet): Promise<void>;
   removeInvite(to: string, from: string): Promise<void>;
+  /** Responde «espera» a la invitación de `to`. */
+  sendWaitReply(me: string, to: string): Promise<void>;
+  /** Borra la respuesta de `from` una vez vista. */
+  removeReply(me: string, from: string): Promise<void>;
   watchFriends: Watcher;
   watchRequests: Watcher;
   watchInvites: Watcher;
+  /** Observa las respuestas «espera» que te mandan a tus invitaciones. */
+  watchReplies: Watcher;
   /** Observa la presencia de la cuenta `uid` (conectada o no, y cuándo fue la última vez). */
   watchPresence: Watcher;
   /** Publica que `me` tiene el juego abierto; devuelve la función que lo deja desconectado. */
@@ -66,9 +72,12 @@ export const lazyFriends: FriendsBackend = {
   removeFriend: async (me, friend) => (await load()).removeFriend(me, friend),
   sendInvite: async (me, to, code, bet) => (await load()).sendInvite(me, to, code, bet),
   removeInvite: async (to, from) => (await load()).removeInvite(to, from),
+  sendWaitReply: async (me, to) => (await load()).sendWaitReply(me, to),
+  removeReply: async (me, from) => (await load()).removeReply(me, from),
   watchFriends: lazyWatch((store) => store.watchFriends),
   watchRequests: lazyWatch((store) => store.watchRequests),
   watchInvites: lazyWatch((store) => store.watchInvites),
+  watchReplies: lazyWatch((store) => store.watchReplies),
   watchPresence: lazyWatch((store) => store.watchPresence),
   publishPresence: lazyPublish,
 };

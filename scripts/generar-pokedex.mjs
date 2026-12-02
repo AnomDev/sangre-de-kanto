@@ -1,15 +1,15 @@
 /*
- * Genera src/game/pokedexData.ts: las estadisticas base de los 386 Pokemon de las tres primeras generaciones (Kanto, Johto y Hoenn), sus lineas
+ * Genera src/game/pokedexData.ts: las estadisticas base de los 493 Pokemon de las cuatro primeras generaciones (Kanto, Johto, Hoenn y Sinnoh), sus lineas
  * evolutivas y cuales son bebes, legendarios o singulares, para que el juego arranque sin descargar nada de PokeAPI.
  *
  *   node scripts/generar-pokedex.mjs [fichero-con-los-datos.json] [--guardar tests/fixtures/pokedex.json]
  *
- * Sin fichero descarga de PokeAPI cada Pokemon (/pokemon) y cada especie (/pokemon-species): hace falta internet (unas 770 peticiones). Con un fichero
+ * Sin fichero descarga de PokeAPI cada Pokemon (/pokemon) y cada especie (/pokemon-species): hace falta internet (unas 990 peticiones). Con un fichero
  * JSON (un array de {id, name, stats, types, species: {evolvesFrom, baby, legendary, mythical}}, como el que escribe `--guardar`) lo lee de ahi. Con
  * `--guardar` escribe ese fichero, que usan las pruebas. Solo hay que volver a ejecutarlo si cambian los datos de origen.
  *
  * Las evoluciones se deducen de `evolves_from_species` de cada especie: asi salen las ramas (Eevee, Tyrogue, Poliwhirl...) y los bebes (Pichu, Cleffa...) sin
- * tablas a mano. Se descartan las que llevan a un Pokemon fuera de los 386 (Magnezone, Roserade...).
+ * tablas a mano. Se descartan las que llevan a un Pokemon fuera de los 493 (de generaciones posteriores).
  */
 import { readFile, writeFile } from 'node:fs/promises';
 
@@ -19,7 +19,7 @@ const STATS = ['hp', 'attack', 'defense', 'special-attack', 'special-defense', '
 const args = process.argv.slice(2);
 const saveIndex = args.indexOf('--guardar');
 const saveTo = saveIndex >= 0 ? args[saveIndex + 1] : undefined;
-const source = args.find((arg, index) => !arg.startsWith('--') && index !== saveIndex + 1);
+const source = args.find((arg, index) => !arg.startsWith('--') && index !== (saveIndex >= 0 ? saveIndex + 1 : -1));
 
 const speciesNumber = (url) => Number(/\/(\d+)\/?$/.exec(url ?? '')?.[1] ?? NaN);
 

@@ -203,8 +203,8 @@ export function Shop({ collection, owned, deck, onTrade, onClose, initialBasket,
               const selected = (basket[card.id] ?? 0) > 0;
               const inBasket = basket[card.id] ?? 0;
               return (
+                <div key={card.id} className="relative">
                 <button
-                  key={card.id}
                   type="button"
                   data-shop-card={card.id}
                   data-tile
@@ -215,11 +215,12 @@ export function Shop({ collection, owned, deck, onTrade, onClose, initialBasket,
                   data-have={have}
                   data-selected={selected}
                   data-tip={`card:${card.id}`}
+                  data-tip-tap
                   disabled={maxed}
                   onClick={() => buy(card, 1)}
                   aria-pressed={selected}
                   aria-label={t('{name}, coste {cost}, poder {power}. Cuesta {v4} euros. {v5}{v6} Pulsa para añadir una copia a la compra.', { name: card.name, cost: card.cost, power: card.power, v4: buyPrice(card), v5: inBasket > 0 ? t('En tu compra: {inBasket}. ', { inBasket: inBasket }) : '', v6: maxed ? t('No caben más copias (máximo {MAX_OWNED_COPIES}).', { MAX_OWNED_COPIES: MAX_OWNED_COPIES }) : have === 0 ? t('No la tienes.') : t('Tienes {have} {v2}.', { have: have, v2: have === 1 ? t('copia') : t('copias') }) })}
-                  className={`tile-frame relative flex flex-col gap-0.5 rounded-lg border-2 bg-slate-950 bg-gradient-to-b p-1 text-left ${style.tint} via-slate-900 to-slate-950 ${style.border} focus:outline-none focus-visible:ring-2 focus-visible:ring-white ${selected ? 'ring-2 ring-amber-300' : ''} ${maxed ? 'cursor-not-allowed opacity-40 grayscale' : have === 0 ? 'hover:brightness-125' : 'opacity-90 hover:brightness-125'}`}
+                  className={`tile-frame relative flex w-full flex-col gap-0.5 rounded-lg border-2 bg-slate-950 bg-gradient-to-b p-1 text-left ${style.tint} via-slate-900 to-slate-950 ${style.border} focus:outline-none focus-visible:ring-2 focus-visible:ring-white ${selected ? 'ring-2 ring-amber-300' : ''} ${maxed ? 'cursor-not-allowed opacity-40 grayscale' : have === 0 ? 'hover:brightness-125' : 'opacity-90 hover:brightness-125'}`}
                 >
                   <span className="flex items-center justify-between">
                     <Pawns cost={card.cost} />
@@ -233,6 +234,12 @@ export function Shop({ collection, owned, deck, onTrade, onClose, initialBasket,
                   <span className="truncate text-center text-[0.65rem] font-bold leading-tight">{card.name}</span>
                   <span data-shop-price className="rounded bg-amber-400 px-1 py-px text-center text-[0.65rem] font-extrabold leading-tight text-amber-950">{euros(buyPrice(card))}</span>
                 </button>
+                {inBasket > 0 && (
+                  <button type="button" data-shop-remove={card.id} onClick={() => buy(card, -1)} aria-label={t('Comprar una copia menos de {name}', { name: card.name })} className="absolute bottom-[2.6rem] right-1.5 flex h-7 w-7 items-center justify-center rounded-full border border-amber-950/40 bg-slate-900/95 text-base font-black leading-none text-amber-200 shadow focus:outline-none focus-visible:ring-2 focus-visible:ring-white">
+                    −
+                  </button>
+                )}
+                </div>
               );
             })}
             {shown.length === 0 && <p className="col-span-full rounded-lg border border-dashed border-slate-700 p-3 text-sm text-slate-400">{t('Ninguna carta coincide con la búsqueda.')}</p>}

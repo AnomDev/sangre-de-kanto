@@ -9,6 +9,7 @@ const friendsPath = (uid: string): string => `friends/${uid}`;
 const requestsPath = (uid: string): string => `friendRequests/${uid}`;
 const invitesPath = (uid: string): string => `invites/${uid}`;
 const presencePath = (uid: string): string => `presence/${uid}`;
+const repliesPath = (uid: string): string => `inviteReplies/${uid}`;
 
 /** La cuenta que tiene reservado ese nombre de entrenador, o null si nadie lo tiene. */
 export async function findUidByName(name: string): Promise<string | null> {
@@ -55,6 +56,16 @@ export function sendInvite(me: string, to: string, code: string, bet: Bet): Prom
 /** Retira la invitación que `from` dejó a `to`: la puede borrar quien la mandó (la cancela) o quien la recibió (la rechaza). */
 export function removeInvite(to: string, from: string): Promise<void> {
   return set(ref(getFirebaseDatabase(), `${invitesPath(to)}/${from}`), null);
+}
+
+/** Responde «espera» a la invitación de `to`: le llega un aviso dentro del juego (sustituye a la respuesta anterior que le hubieras mandado). */
+export function sendWaitReply(me: string, to: string): Promise<void> {
+  return set(ref(getFirebaseDatabase(), `${repliesPath(to)}/${me}`), { kind: 'wait', at: serverTimestamp() });
+}
+
+/** Borra la respuesta de `from` una vez vista. */
+export function removeReply(me: string, from: string): Promise<void> {
+  return set(ref(getFirebaseDatabase(), `${repliesPath(me)}/${from}`), null);
 }
 
 function watch(path: string, onRaw: (raw: unknown) => void, onError: (error: unknown) => void): Unsubscribe {
@@ -110,3 +121,4 @@ export const watchPresence = (uid: string, onRaw: (raw: unknown) => void, onErro
 export const watchFriends = (me: string, onRaw: (raw: unknown) => void, onError: (error: unknown) => void): Unsubscribe => watch(friendsPath(me), onRaw, onError);
 export const watchRequests = (me: string, onRaw: (raw: unknown) => void, onError: (error: unknown) => void): Unsubscribe => watch(requestsPath(me), onRaw, onError);
 export const watchInvites = (me: string, onRaw: (raw: unknown) => void, onError: (error: unknown) => void): Unsubscribe => watch(invitesPath(me), onRaw, onError);
+export const watchReplies = (me: string, onRaw: (raw: unknown) => void, onError: (error: unknown) => void): Unsubscribe => watch(repliesPath(me), onRaw, onError);

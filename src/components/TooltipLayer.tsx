@@ -23,6 +23,8 @@ const LONG_PRESS_SLOP = 10;
  * devuelva `resolve(clave)`, colocada encima del elemento o debajo si no cabe, siempre dentro de la ventana. No intercepta el ratón.
  * Con el dedo no hay "pasar por encima": se mantiene pulsado (`LONG_PRESS_MS`) y la ficha queda abierta hasta el siguiente toque; ese pulso largo no
  * cuenta como un clic (no añade la carta al mazo ni la coloca). Los elementos con `data-tip-no-hold` (la mano, que ya se arrastra) quedan fuera.
+ * Los elementos con `data-tip-tap` (la tienda) van, con el dedo, en dos toques: el primero enseña la ficha y NO hace la acción del elemento; el segundo, sobre
+ * la misma carta, sí la hace. Con ratón o teclado se comportan como siempre.
  */
 export function TooltipLayer({ resolve, suspendBoard }: TooltipLayerProps) {
   const [shown, setShown] = useState<Shown | null>(null);
@@ -79,11 +81,13 @@ export function TooltipLayer({ resolve, suspendBoard }: TooltipLayerProps) {
     let pressTimer: number | undefined;
     let pressStart: { readonly x: number; readonly y: number } | null = null;
     let swallowClickUntil = 0;
+    let lastDown: { readonly type: string; readonly shownBefore: string | null } = { type: 'mouse', shownBefore: null };
     const cancelPress = (): void => {
       window.clearTimeout(pressTimer);
       pressStart = null;
     };
     const onDown = (event: PointerEvent): void => {
+      lastDown = { type: event.pointerType, shownBefore: shownKey.current };
       hide();
       cancelPress();
       if (event.pointerType !== 'touch') return;
@@ -106,8 +110,22 @@ export function TooltipLayer({ resolve, suspendBoard }: TooltipLayerProps) {
       if (pressStart !== null && Math.hypot(event.clientX - pressStart.x, event.clientY - pressStart.y) > LONG_PRESS_SLOP) cancelPress();
     };
     const onClickCapture = (event: MouseEvent): void => {
-      if (Date.now() >= swallowClickUntil) return;
-      swallowClickUntil = 0;
+      if (Date.now() < swallowClickUntil) {
+        swallowClickUntil = 0;
+        event.preventDefault();
+        event.stopPropagation();
+        return;
+      }
+      if (lastDown.type !== 'touch' || event.detail === 0) return;
+      const element = find(event.target);
+      const key = element?.dataset.tip;
+      if (element === null || key === undefined || !element.hasAttribute('data-tip-tap')) return;
+      const node = latest.current.resolve(key);
+      if (node === null) return;
+      shownKey.current = key;
+      setPos(null);
+      setShown({ node, rect: element.getBoundingClientRect(), key });
+      if (lastDown.shownBefore === key) return;
       event.preventDefault();
       event.stopPropagation();
     };

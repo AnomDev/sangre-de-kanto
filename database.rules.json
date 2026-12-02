@@ -77,10 +77,22 @@
       "$to": {
         ".read": "auth != null && auth.uid === $to",
         "$from": {
-          ".write": "auth != null && ((auth.uid === $from && (!newData.exists() || (root.child('friends').child($from).child($to).exists() && root.child('rooms').child(newData.child('code').val()).child('hostId').val() === ('p' + auth.uid.toLowerCase())))) || (auth.uid === $to && !newData.exists()))",
+          ".write": "auth != null && ((auth.uid === $from && (!newData.exists() || (root.child('friends').child($from).child($to).exists() && root.child('friends').child($to).child($from).exists() && root.child('rooms').child(newData.child('code').val()).child('hostId').val() === ('p' + auth.uid.toLowerCase())))) || (auth.uid === $to && !newData.exists()))",
           ".validate": "newData.hasChildren(['code', 'bet', 'at'])",
           "code": { ".validate": "newData.isString() && newData.val().matches(/^[ABCDEFGHJKMNPQRSTUVWXYZ2-9]{5}$/)" },
           "bet": { ".validate": "newData.isNumber() && (newData.val() === 0 || newData.val() === 1 || newData.val() === 5)" },
+          "at": { ".validate": "newData.isNumber() && newData.val() === now" },
+          "$other": { ".validate": false }
+        }
+      }
+    },
+    "inviteReplies": {
+      "$to": {
+        ".read": "auth != null && auth.uid === $to",
+        "$from": {
+          ".write": "auth != null && ((auth.uid === $from && (!newData.exists() || (root.child('friends').child($from).child($to).exists() && root.child('invites').child($from).child($to).exists()))) || (auth.uid === $to && !newData.exists()))",
+          ".validate": "newData.hasChildren(['kind', 'at'])",
+          "kind": { ".validate": "newData.val() === 'wait'" },
           "at": { ".validate": "newData.isNumber() && newData.val() === now" },
           "$other": { ".validate": false }
         }

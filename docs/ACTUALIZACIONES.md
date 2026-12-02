@@ -25,7 +25,7 @@ Solo se actualiza el juego (la parte web). Cambios nativos (plugins, permisos, i
 ## Publicar una versión nueva
 
 1. **Sube la versión** en `package.json` (campo `version`). El CLI usa ese número como versión del bundle y no deja repetir una.
-   - Tiene que ser **mayor** que la de la APK (`versionName` en `android/app/build.gradle`); si no, Capgo no la ofrece a esa APK. Con una APK 0.8, los bundles son 0.8.1, 0.8.2, 0.9.0...
+   - Tiene que ser **mayor** que la de la APK (`versionName` en `android/app/build.gradle`); si no, Capgo no la ofrece a esa APK. Con una APK 0.9, los bundles son 0.9.1, 0.9.2, 0.10.0...
 2. Publica:
    ```
    npm run live:upload

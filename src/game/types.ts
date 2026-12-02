@@ -23,9 +23,14 @@ export type Offset = readonly [dRow: number, dCol: number];
  * - SMITE: resta `value` de poder a la carta rival más fuerte del tablero (a 0 o menos se destruye).
  * - DRAIN: como SMITE, y la propia carta gana `value` de poder.
  * - SELF_SURGE: la propia carta gana `value` de poder por cada otra carta tuya que haya en el tablero.
+ * - BACKLASH: resta `value` de poder a tus propias cartas de las demás filas (la fila de la carta queda a salvo); a 0 o menos se destruyen. Es un handicap: Mewtwo.
+ * - BLESSING: suma `value` de poder a tus propias cartas de las demás filas (la fila de la carta queda sin mejora). Es el espejo de BACKLASH: Mew.
+ * - CLEAR_SKY: destruye tus propias cartas de las `value` columnas más cercanas a ti (la de más a la izquierda para el jugador, la de más a la derecha para el rival), sin contar a la propia carta; sus casillas vuelven a ti con 1 peón. Es un handicap: Rayquaza.
+ * - PHOENIX_PACT: destruye tu carta más fuerte del tablero (sin contar a esta) y su casilla pasa al rival con 1 peón. `value` no se usa. Es un handicap: Ho-Oh.
+ * - RESET: si al jugarla vas perdiendo alguna fila, destruye todas las cartas de coste >= `value` (tuyas y rivales, menos ella) y ella queda con poder 4. Si no, no hace nada y conserva su poder. Es un handicap condicional: Arceus.
  * - TRANSFORM: Ditto. Al jugarla se elige una carta del tablero y se transforma en ella (con `value` menos de poder, mínimo 1).
  */
-export const ABILITY_TYPES = ['BUFF_ALLIES', 'DEBUFF_ENEMIES', 'ROW_COMMANDER', 'ROW_BLAST', 'GLOBAL_BUFF', 'GLOBAL_DEBUFF', 'SMITE', 'DRAIN', 'SELF_SURGE', 'TRANSFORM'] as const;
+export const ABILITY_TYPES = ['BUFF_ALLIES', 'DEBUFF_ENEMIES', 'ROW_COMMANDER', 'ROW_BLAST', 'GLOBAL_BUFF', 'GLOBAL_DEBUFF', 'SMITE', 'DRAIN', 'SELF_SURGE', 'TRANSFORM', 'BACKLASH', 'BLESSING', 'CLEAR_SKY', 'PHOENIX_PACT', 'RESET'] as const;
 export type AbilityType = (typeof ABILITY_TYPES)[number];
 
 export interface Ability {

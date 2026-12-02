@@ -60,8 +60,11 @@ test('resumen final: una copia repetida dice qué copia es y una garantizada lo 
   assert.match(text(guaranteed), /garantizada por racha/);
 });
 
-test('resumen final: el límite diario online, perder y el caso sin premio', () => {
-  assert.match(text(view.summaryWith({ kind: 'limit', limit: 3 })), /Hoy ya has conseguido 3 cartas jugando online/);
+test('resumen final: las partidas online no dan carta, perder y el caso sin premio', () => {
+  const online = view.summaryWith({ kind: 'online', outcome: 'win' });
+  assert.match(online, /data-reward="online"/);
+  assert.match(text(online), /Las partidas online no dan cartas de premio/);
+  assert.match(text(online), /Cuentan para tu ranking/);
   const lost = view.summaryWith({ kind: 'none', outcome: 'loss' });
   assert.match(lost, /data-reward="none"/);
   assert.match(text(lost), /no da carta, pero te acerca a una carta poco común garantizada/);

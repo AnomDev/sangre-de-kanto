@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { localeTag, t } from '../i18n/index.ts';
 import { useBackHandler } from '../navigation/useBackHandler.ts';
 import { formatLastSeen } from '../online/friendsModel.ts';
@@ -10,7 +10,7 @@ import { UserAvatar } from './UserAvatar.tsx';
 interface PlayerKpisProps {
   /** Cifras públicas del entrenador; `position` solo viene si se abre desde el ranking. */
   readonly row: PublicProfile & { readonly uid: string; readonly position?: number };
-  /** Cartas de la Pokédex completa, para enseñar «23 / 386». */
+  /** Cartas de la Pokédex completa, para enseñar «23 / 493». */
   readonly total: number;
   /** Es la fila de quien está mirando. */
   readonly mine: boolean;
@@ -50,14 +50,18 @@ function Kpi({ id, label, value, tone, hint }: KpiProps) {
  * publica cada jugador; el resto de sus estadísticas (rachas, Pokémon favoritos...) solo las puede leer él.
  */
 export function PlayerKpis({ row, total, mine, presence, onClose }: PlayerKpisProps) {
+  const [zoom, setZoom] = useState<{ readonly src: string; readonly name: string } | null>(null);
   useBackHandler(true, onClose);
+  useBackHandler(zoom !== null, () => setZoom(null));
   useEffect(() => {
     const onKey = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') onClose();
+      if (event.key !== 'Escape') return;
+      if (zoom !== null) setZoom(null);
+      else onClose();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  }, [onClose, zoom]);
   const number = (value: number): string => value.toLocaleString(localeTag());
   const games = gamesPlayed(row);
   const rate = winRate(row);
@@ -67,7 +71,7 @@ export function PlayerKpis({ row, total, mine, presence, onClose }: PlayerKpisPr
       <div onClick={(event) => event.stopPropagation()} className="w-full max-w-sm rounded-2xl border border-slate-600 bg-slate-900 p-4 text-slate-100 shadow-2xl">
         <div className="flex items-start justify-between gap-2">
           <div className="flex min-w-0 items-center gap-3">
-            <UserAvatar uid={row.uid} className="h-14 w-14 ring-2 ring-slate-600" />
+            <UserAvatar uid={row.uid} name={row.name} onOpen={(src, name) => setZoom({ src, name })} className="h-14 w-14 ring-2 ring-slate-600" />
             <div className="min-w-0">
               <h2 data-player-name className="truncate text-lg font-extrabold">
                 {row.name}
@@ -107,6 +111,11 @@ export function PlayerKpis({ row, total, mine, presence, onClose }: PlayerKpisPr
         </div>
         <p className="mt-3 text-[0.68rem] leading-tight text-slate-500">{t('Solo se ven las cifras que cada jugador publica en el ranking; el resto de sus estadísticas son privadas.')}</p>
       </div>
+      {zoom !== null && (
+        <div data-avatar-zoom-view role="dialog" aria-modal="true" aria-label={t('Foto de {name}', { name: zoom.name })} onClick={(event) => { event.stopPropagation(); setZoom(null); }} className="fixed inset-0 z-50 flex cursor-zoom-out items-center justify-center bg-black/85 p-4">
+          <img src={zoom.src} alt={zoom.name} draggable={false} className="aspect-square w-[min(88vw,88vh,28rem)] rounded-full border-4 border-slate-500 object-cover shadow-2xl" />
+        </div>
+      )}
     </div>
   );
 }

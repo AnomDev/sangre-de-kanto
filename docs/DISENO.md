@@ -12,9 +12,12 @@ El motor (`src/game/`) es TypeScript puro: no importa React ni el DOM y se ejecu
 npm.cmd ci                # dependencias
 npm.cmd run typecheck     # tsc en modo estricto
 npm.cmd run build         # genera dist/ (base /cartas/)
+npm.cmd test              # pruebas del motor en TypeScript (tests/*.test.ts, Node 22.18 o superior)
 ```
 
-Pruebas, desde la raíz: `node --test tests/cartas*.test.js`.
+Simulaciones de las cartas de élite (ver «Cartas de élite»): `node tests/_sim-elite.ts blind 1 3000 salida.txt` (jugarlas en cuanto se puede) o `ia` en vez de `blind` (solo si a la IA le compensa).
+
+Pruebas antiguas, desde la raíz: `node --test tests/cartas*.test.js`.
 
 **Prueba en un navegador real** (no forma parte de las anteriores: necesita Playwright y Chromium: `npm i -D playwright && npx playwright install chromium`): `node tests/cartas-navegador.cjs`. Compila una copia con un Firebase **inventado** (nunca toca el tuyo), sirve la Pokédex desde el fixture y bloquea la red; recorre la bienvenida (el lema al pie, que espera sin avanzar, y que entra con un clic, una tecla o un toque), el menú, la pantalla de cuenta y sus errores, el constructor de mazos, la tienda, una partida entera contra la IA (elegir y soltar cartas, arrastrar, arrastre cortado, soltar fuera, premio y guardado), el tamaño del tablero a 1280x800, 1920x1080 y 2560x1440 y un móvil. No puede probar el inicio de sesión ni las salas online reales (hacen falta Firebase de verdad y dos cuentas). Tarda unos 40 s y sale con código 1 si algo falla.
 
@@ -22,7 +25,7 @@ Pruebas, desde la raíz: `node --test tests/cartas*.test.js`.
 
 ## Datos: PokéAPI
 
-**El juego ya no descarga nada de PokéAPI al arrancar:** las estadísticas base de los 386 Pokémon van embebidas en `src/game/pokedexData.ts` (unos 26 KB, generado; incluye también sus líneas evolutivas, los bebés y los legendarios, deducidos de PokéAPI) y `embeddedPokedex()` las convierte en cartas con las mismas reglas de abajo, así que cambiar una regla de coste, poder, área o habilidad no obliga a regenerar nada. Para regenerar los datos (solo si cambia el origen): `node scripts/generar-pokedex.mjs` descarga de PokéAPI cada Pokémon y su especie (unas 770 peticiones), o con un fichero (`tests/fixtures/pokedex.json`, el que escribe la opción `--guardar`) lo lee de ahí. La caché antigua de `localStorage` (`corona_indigo_deck_v1`) se borra sola. Lo que sigue describe `pokemonService.ts`, que conserva la descarga por red (ya no la usa la aplicación, pero sigue probada).
+**El juego ya no descarga nada de PokéAPI al arrancar:** las estadísticas base de los 493 Pokémon van embebidas en `src/game/pokedexData.ts` (unos 26 KB, generado; incluye también sus líneas evolutivas, los bebés y los legendarios, deducidos de PokéAPI) y `embeddedPokedex()` las convierte en cartas con las mismas reglas de abajo, así que cambiar una regla de coste, poder, área o habilidad no obliga a regenerar nada. Para regenerar los datos (solo si cambia el origen): `node scripts/generar-pokedex.mjs` descarga de PokéAPI cada Pokémon y su especie (unas 770 peticiones), o con un fichero (`tests/fixtures/pokedex.json`, el que escribe la opción `--guardar`) lo lee de ahí. La caché antigua de `localStorage` (`corona_indigo_deck_v1`) se borra sola. Lo que sigue describe `pokemonService.ts`, que conserva la descarga por red (ya no la usa la aplicación, pero sigue probada).
 
 `pokemonService.ts` pide `https://pokeapi.co/api/v2/pokemon/{id}` del 1 al 386 en lotes de 25 con `Promise.all`, reintenta los fallos transitorios (no los 404) y, de cada respuesta, copia **solo** `id`, `name`, `stats` y `types` (`summarizePokemon`; el resto, como `moves` o `game_indices`, nunca llega a procesarse ni a guardarse). Con las 386 cartas hechas, guarda el catálogo (~130 KB) en `localStorage` bajo `corona_indigo_deck_v1`; una caché manipulada o incompleta se descarta y se vuelve a descargar; las de la versión anterior se migran sin red (el área de influencia se recalcula). Si un Pokémon falla tras reintentar, no se guarda nada y se ofrece reintentar o jugar con el mazo básico.
 
@@ -124,7 +127,14 @@ Se ejecutan al colocar la carta, después de resolver su influencia, y actúan s
 - `SMITE`: resta `value` a la carta rival con más poder de todo el tablero (si hay empate, la de su fila; después, la primera en orden de lectura). Si llega a 0 o menos se destruye.
 - `DRAIN`: como `SMITE`, y la propia carta gana `value` (aunque la víctima muera; sin rivales no hace nada).
 - `SELF_SURGE`: la propia carta gana `value` por cada otra carta tuya en el tablero en el momento de jugarla.
+- `BACKLASH`: resta `value` a **tus propias** cartas de las demás filas (la de la carta queda a salvo); a 0 o menos se destruyen. Es un handicap (Mewtwo).
+- `BLESSING`: suma `value` a tus cartas de las demás filas. Es el espejo de `BACKLASH` (Mew).
+- `CLEAR_SKY`: destruye tus demás cartas de las `value` columnas más cercanas a ti, sea cual sea su poder. Es un handicap (Rayquaza).
+- `PHOENIX_PACT`: destruye tu carta más fuerte del tablero y su casilla pasa al rival. Es un handicap (Ho-Oh).
+- `RESET`: si al jugarla vas perdiendo alguna fila, destruye las cartas de coste `value` o más y se queda con poder 4. Es un handicap condicional (Arceus).
 - `TRANSFORM` (Ditto): ver «Ditto».
+
+Las cinco de arriba que son handicap se explican en «Cartas de élite».
 
 ### Habilidades a medida (`SIGNATURE_ABILITIES`, por número de Pokédex)
 
@@ -147,8 +157,8 @@ Las más potentes del juego. Se asignan a mano, no por reglas, así que cambiar 
 | Aves legendarias | Articuno | `ROW_BLAST` -3 |
 | | Zapdos | `SMITE` -4 |
 | | Moltres | `DRAIN` 4 |
-| Legendarios | Mewtwo | `GLOBAL_DEBUFF` -2 |
-| | Mew | `GLOBAL_BUFF` +2 |
+| Legendarios | Mewtwo, Ho-Oh, Rayquaza, Arceus | cartas de élite: ver «Cartas de élite» |
+| | Mew | `BLESSING` +2 |
 | Especial | Ditto | `TRANSFORM` |
 
 Una evolución en el tablero ejecuta la habilidad de su forma nueva (como si se jugara de nuevo), así que evolucionar a una final dispara su efecto. La prueba `cartas-especiales.test.js` calcula las evoluciones finales a partir de `EVOLUTIONS` y falla si alguna se queda sin habilidad a medida.
@@ -162,6 +172,33 @@ Al jugar Ditto en una casilla tuya, **eliges una carta del tablero (tuya o del r
 - **Pruebas:** `cartas-especiales.test.js` (cada habilidad, Ditto, Porygon, evoluciones finales, legendarios y formato en Firebase).
 - **Animación:** al aparecer en el tablero, la casilla reproduce la secuencia de transformación (ver «Animaciones»): Ditto y la carta elegida se alternan como siluetas blancas cada vez más rápido y la nueva se revela con un destello.
 - **Online:** la carta transformada viaja con los campos opcionales `cp` (nombre del original) y `ci` (número de Pokédex, solo dígitos), validados; el rival ve el estado final del tablero, así que no hace falta publicar qué carta se eligió. Las reglas de Firebase no cambian.
+
+## Cartas de élite (poder 11 a cambio de un handicap)
+
+Mewtwo (150), Ho-Oh (250), Rayquaza (384) y Arceus (493) son las cartas más fuertes del juego: **11 de poder**, frente al máximo de 8 de las demás (`POWER_OVERRIDES` en `pokemonCards.ts`), y las cuatro cuestan 3. Su habilidad no es una ventaja: es **el precio de ese poder**, y casi siempre te perjudica a ti. Lo que importa es *cuándo* la juegas. La IA lo tiene en cuenta (`evaluateMove` resta el poder propio que se destruye y las filas que dejas de ganar).
+
+| Carta | Poder | Habilidad | Qué pasa al jugarla |
+|---|---:|---|---|
+| Mewtwo | 11 | `BACKLASH` 1 | Tus cartas de las **otras filas** pierden 1 de poder; las que llegan a 0 mueren. **Carta única**: solo una copia por mazo (`UNIQUE_CARDS`). |
+| Ho-Oh | 11 | `PHOENIX_PACT` | Destruye **tu carta más fuerte** del tablero (si hay empate, la primera en orden de lectura) y su casilla **pasa a tu rival** con 1 peón. |
+| Rayquaza | 11 | `CLEAR_SKY` 3 | Destruye tus demás cartas de las **3 columnas más cercanas a ti** (las que se rellenan primero: la izquierda para el jugador, la derecha para el rival), sea cual sea su poder. Las casillas vuelven a ti con 1 peón. No toca las cartas rivales. |
+| Arceus | 11 o 4 | `RESET` 2 | Si **al jugarla vas perdiendo alguna fila** (sin contarla a ella), destruye **todas las cartas de coste 2 o 3, tuyas y rivales**, y se queda con poder 4. Si no vas perdiendo ninguna fila, no hace nada y conserva el 11. |
+| Mew | 3 | `BLESSING` 2 | No es un handicap: tus cartas de las otras filas ganan 2. Su fuerza está en la habilidad. |
+| Slaking | 5 | `SELF_SURGE` 1 | Gana 1 por cada otra carta tuya en el tablero (con 5 cartas, 10). |
+
+- **Sin ninguna carta propia en juego, el handicap no cuesta nada**, así que el 11 llega limpio. El dilema es esperar a tener un buen tablero para jugarla (y entonces el handicap duele) o usarla pronto.
+- **Arceus** es la única que afecta a los dos jugadores: el que tiene menos cartas caras en mesa sale ganando. `RESET_LOST_ROWS` (`gameEngine.ts`) fija cuántas filas hay que ir perdiendo (hoy, 1) y `RESET_POWER` el poder con el que se queda (4). El `value` de la habilidad es el coste mínimo de lo que destruye.
+- **Medido** con `tests/_sim-elite.ts` (4656 partidas por carta, la carta sustituye a una de coste 3 de la mano inicial y se juega en cuanto se puede; con una carta normal en su lugar se gana el 93 %):
+
+| Carta | Victorias cuando se juega | Margen de puntos (normal: 43,0) | Cartas propias destruidas |
+|---|---:|---:|---:|
+| Mewtwo | 92 % | 37,5 | 0,09 |
+| Rayquaza (3 columnas) | 91 % | 36,3 | 5,6 |
+| Arceus | 86 % | 35,3 | 1,05 (y 0,62 rivales); resetea en el 58 % |
+| Ho-Oh | 86 % | 27,2 | 1,00 |
+
+  Con las reglas anteriores los handicaps no dolían: Arceus reseteaba si perdías 2 filas (solo el 13 % de las veces) y Rayquaza con 2 columnas costaba menos de un punto de victorias. Cuando decide la IA, casi nunca juega estas cartas (menos del 4 % de las partidas en las mediciones): el handicap le pesa más que el 11.
+- **Pruebas:** `tests/14-mewtwo-mew-slaking.test.ts` (los datos, cada handicap, el lado del rival de Rayquaza en 200 tableros al azar, la vista previa, la IA y 150 partidas completas).
 
 ## Evoluciones
 
@@ -195,6 +232,18 @@ Qué se hizo para pasar de Kanto a las tres primeras generaciones, y por qué:
 - **Equilibrio medido** (con el simulador, mismos criterios que antes): el arranque sigue en la banda objetivo (jugador normal ~58 %, casual ~46 %, experto ~83 %, sin error de la IA ~34 %), así que no hizo falta tocar la dificultad de la IA. Lo que sí cambió por tener 2,5 veces más cartas: caen menos repetidas, de modo que con los sobrantes se compra una carta de coste 2 hacia las **100 victorias** (con 151 cartas eran ~60); 300 victorias llenan unas 220 de las 386 cartas; y Porygon necesitó un peso de 8 en vez de 3 para conservar su presencia.
 - **Guardado:** las cartas que has tenido (`seen`) ahora van como un mapa de bits en hexadecimal (386 cartas en 97 caracteres en vez de unos 2000; se siguen leyendo las listas antiguas) y el tope de `meta` pasó de 6000 a 12 000 (código y reglas de Firebase: **hay que volver a publicar `database.rules.json`**).
 - **Pruebas:** las que fijaban «151 cartas», «16 tipos» o el mazo inicial antiguo se actualizaron (522 en total en verde); `cartas-especiales.test.js` cubre las 63 habilidades a medida y los 21 legendarios.
+
+## Sinnoh: de 386 a 493 cartas
+
+Cuarta generación (ids 387-493), integrada con los mismos criterios que Johto y Hoenn:
+
+- **Datos:** `scripts/generar-pokedex.mjs` baja de PokéAPI los 493 Pokémon y sus especies y regenera `pokedexData.ts` (246 enlaces evolutivos, bebés, legendarios y singulares). Los nombres especiales de la API (`deoxys-normal`, `wormadam-plant`, `giratina-altered`, `shaymin-land`...) se arreglan al crear la carta.
+- **Evoluciones nuevas de Pokémon antiguos** (por tabla, sin escribir nada a mano): Magnezone, Rhyperior, Tangrowth, Electivire, Magmortar, Togekiss, Yanmega, Leafeon, Glaceon, Gliscor, Mamoswine, Porygon-Z, Gallade, Probopass, Dusknoir, Froslass, Lickilicky, Ambipom, Mismagius, Honchkrow, Weavile, Roserade; y los bebés nuevos (Munchlax, Riolu, Bonsly, Mime Jr., Happiny, Mantyke, Budew, Chingling) cuestan siempre 1.
+- **Habilidades:** 48 a medida nuevas (`SIGNATURE_ABILITIES`, 151 en total): las evoluciones finales de las líneas de tres etapas y los legendarios y singulares de Sinnoh (Uxie, Mesprit, Azelf, Dialga, Palkia, Heatran, Regigigas, Giratina, Cresselia, Phione, Manaphy, Darkrai, Shaymin y Arceus) con área propia y única.
+- **Reparto por coste:** Sinnoh aporta 35 de coste 1, 26 de coste 2 y 46 de coste 3 (total 186/174/133). Como el drop elige primero el coste (70/25/5), la rareza global no cambia aunque haya más cartas de coste 3.
+- **Rareza** (`DROP_CONFIG.cardMultipliers`): el trío de los lagos 0,3; Dialga y Palkia 0,1; Arceus 0,1; Heatran y Cresselia 0,25; Regigigas, Giratina, Darkrai, Shaymin y Manaphy 0,15; Phione 0,4; y las líneas de Gible, Cranidos y Porygon-Z salen menos.
+- **Guardado:** las 493 caben en 124 caracteres del mapa de bits `seen`, dentro del tope de `meta` (12 000); no hay que cambiar `database.rules.json`.
+- **Pruebas:** `tests/13-evolucion-sinnoh.test.ts` cubre el catálogo de 493, las evoluciones nuevas, los bebés, las habilidades y las áreas a medida (166 pruebas en verde en total, contando las 27 de `tests/14-mewtwo-mew-slaking.test.ts`).
 
 ## Tipos
 

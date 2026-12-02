@@ -41,8 +41,9 @@ export const TRADE_CONFIG = {
   /**
    * Valor fijado a mano por número de Pokédex (manda sobre la fórmula). Ditto (132) cuesta como una carta de coste 3 normal: por un solo peón se
    * convierte en cualquier carta del tablero (incluidas las legendarias), con su área y su habilidad, y la fórmula, que solo ve su poder 2, le daba 5 €.
+   * Las cuatro cartas más caras de la tienda (Mewtwo, Ho-Oh, Rayquaza y Arceus) valen 400 € y Mew 220 €.
    */
-  cardValues: { '132': 28 } as Readonly<Record<string, number>>,
+  cardValues: { '132': 28, '150': 400, '250': 400, '384': 400, '493': 400, '151': 220 } as Readonly<Record<string, number>>,
   /** Fracción del valor que recibes al dar una carta: 0,8 = pierdes un 20 % en cada cambio. Siempre < 1. */
   sellRate: 0.8,
 } as const;

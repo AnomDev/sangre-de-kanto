@@ -143,7 +143,7 @@ test('los 386 Pokémon reales (Kanto, Johto y Hoenn) se convierten en 386 cartas
   const count = key => cardsFromFixture.reduce((map, card) => { const value = key(card); map[value] = (map[value] || 0) + 1; return map; }, {});
   assert.deepEqual(count(card => card.cost), { 1: 151, 2: 148, 3: 87 });
   assert.deepEqual(count(card => card.primaryType), { grass: 33, fire: 26, water: 70, bug: 34, normal: 55, poison: 18, electric: 19, ground: 17, fairy: 7, fighting: 13, psychic: 23, rock: 21, ghost: 8, ice: 12, dragon: 10, dark: 9, steel: 11 }, 'los 18 tipos');
-  assert.deepEqual(count(card => card.ability?.type ?? 'ninguna'), { ninguna: 283, GLOBAL_BUFF: 8, ROW_BLAST: 10, SMITE: 10, ROW_COMMANDER: 12, DEBUFF_ENEMIES: 10, DRAIN: 11, BUFF_ALLIES: 29, GLOBAL_DEBUFF: 6, SELF_SURGE: 6, TRANSFORM: 1 });
+  assert.deepEqual(count(card => card.ability?.type ?? 'ninguna'), { ninguna: 243, GLOBAL_BUFF: 9, ROW_BLAST: 16, SMITE: 15, ROW_COMMANDER: 18, DEBUFF_ENEMIES: 19, DRAIN: 12, BUFF_ALLIES: 32, GLOBAL_DEBUFF: 7, SELF_SURGE: 14, TRANSFORM: 1 });
   const by = name => cardsFromFixture.find(card => card.name === name);
   const shape = card => [card.cost, card.power, card.primaryType, card.ability?.type ?? null, card.ability?.value ?? null];
   assert.deepEqual(shape(by('Pikachu')), [1, 3, 'electric', null, null]);

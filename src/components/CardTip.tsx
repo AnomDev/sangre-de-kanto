@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { strongAgainst, typeBreakdown, typeLabel, weakAgainst } from '../game/elements.ts';
+import { evolutionBonus } from '../game/evolution.ts';
 import { describeAbility } from '../game/pokemonCards.ts';
 import type { Board, Card, Cell } from '../game/types.ts';
 import { ABILITY_NAME, ABILITY_REACH } from './abilityText.ts';
@@ -24,6 +25,7 @@ export function CardTip({ card, onBoard, copyPenalty }: CardTipProps) {
   const type = card.primaryType;
   const breakdown = onBoard === undefined ? null : typeBreakdown(onBoard.board, onBoard.row, onBoard.col);
   const bonus = onBoard?.cell.bonus ?? 0;
+  const evolved = onBoard === undefined ? 0 : evolutionBonus(card);
   const rowNames = (positions: readonly { row: number; col: number }[]): string =>
     positions.map((position) => onBoard?.board[position.row][position.col].card?.name ?? '').join(', ');
   return (
@@ -47,9 +49,10 @@ export function CardTip({ card, onBoard, copyPenalty }: CardTipProps) {
         </div>
       </div>
 
-      {onBoard !== undefined && (bonus !== 0 || (breakdown?.delta ?? 0) !== 0) && (
+      {onBoard !== undefined && (bonus !== 0 || evolved !== 0 || (breakdown?.delta ?? 0) !== 0) && (
         <p data-tip-power className="mt-1.5 rounded-md bg-slate-900 px-2 py-1 text-[0.68rem] text-slate-300">
-          {t('Base {power}', { power: card.power })}
+          {t('Base {power}', { power: card.power - evolved })}
+          {evolved !== 0 && <span data-tip-evolution className="text-lime-300"> {t('{value} evolución', { value: signed(evolved) })}</span>}
           {bonus !== 0 && <span className={bonus > 0 ? 'text-lime-300' : 'text-red-400'}> {t('{value} habilidad', { value: signed(bonus) })}</span>}
           {(breakdown?.delta ?? 0) !== 0 && <span className={(breakdown?.delta ?? 0) > 0 ? 'text-lime-300' : 'text-red-400'}> {t('{value} tipo', { value: signed(breakdown?.delta ?? 0) })}</span>}
         </p>

@@ -16,6 +16,8 @@ import { EMOTES, emoteById } from '../../src/online/emotes.ts';
 import { BetPanel } from '../../src/components/BetPanel.tsx';
 import { Account } from '../../src/components/Account.tsx';
 import { Settings } from '../../src/components/Settings.tsx';
+import { AccountMenu } from '../../src/components/AccountMenu.tsx';
+import { PlayerKpis } from '../../src/components/PlayerKpis.tsx';
 import { NameDialog } from '../../src/components/NameDialog.tsx';
 import { Ranking } from '../../src/components/Ranking.tsx';
 import { ExitHint } from '../../src/components/ExitHint.tsx';
@@ -83,6 +85,12 @@ export const emoteCount = (): number => EMOTES.length;
 export const accountView = (props: unknown): string => renderToStaticMarkup(<Account {...(props as never)} />);
 
 export const menuAccount = (props: unknown): string => renderToStaticMarkup(<MainMenu {...(props as never)} />);
+
+/** El panel «Mi cuenta» (foto, nombre, correo, estadísticas y amigos), abierto. */
+export const accountMenuView = (props: unknown): string => renderToStaticMarkup(<AccountMenu {...(props as never)} />);
+
+/** La ficha de KPIs públicos de un entrenador del ranking. */
+export const playerKpisView = (props: unknown): string => renderToStaticMarkup(<PlayerKpis {...(props as never)} />);
 
 export const aiScreen = (): string => renderToStaticMarkup(<DuelScreen duel={duelOf(createMatch(), true)} onRestart={noop} onExit={noop} />);
 

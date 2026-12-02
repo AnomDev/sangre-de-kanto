@@ -5,6 +5,9 @@ import { t } from '../i18n/index.ts';
 /** Máximo de cartas iguales (el mismo Pokémon) que puede llevar un mazo. */
 export const MAX_COPIES = 2;
 
+/** Cartas únicas: un mazo solo puede llevar una copia, aunque tengas más. Mewtwo (150): es la más fuerte del juego y su handicap no compensa si se repite. */
+export const UNIQUE_CARDS: ReadonlySet<string> = new Set(['150']);
+
 export const DECK_STORAGE_KEY = 'sangre_de_kanto_mazo_v1';
 const STORAGE_VERSION = 1;
 
@@ -27,8 +30,11 @@ export type AddCheck = { readonly ok: true } | { readonly ok: false; readonly re
 /** Copias que tienes de cada carta (número de Pokédex -> copias). Sin este dato, se puede llevar cualquier carta. */
 export type OwnedLimits = Readonly<Record<string, number>>;
 
-/** Copias de `id` que puede llevar el mazo: `MAX_COPIES` o, si se conoce la colección, las que se tienen si son menos. */
-export const copyLimit = (id: string, owned?: OwnedLimits): number => (owned === undefined ? MAX_COPIES : Math.min(MAX_COPIES, owned[id] ?? 0));
+/** Copias de `id` que puede llevar el mazo: `MAX_COPIES` (1 si es una carta única) o, si se conoce la colección, las que se tienen si son menos. */
+export const copyLimit = (id: string, owned?: OwnedLimits): number => {
+  const cap = UNIQUE_CARDS.has(id) ? 1 : MAX_COPIES;
+  return owned === undefined ? cap : Math.min(cap, owned[id] ?? 0);
+};
 
 export const copiesOf = (selection: DeckSelection, id: string): number => selection.reduce((total, item) => (item === id ? total + 1 : total), 0);
 
@@ -58,6 +64,7 @@ export function canAdd(selection: DeckSelection, card: Card, collection: readonl
   if (owned !== undefined && (owned[card.id] ?? 0) === 0) return { ok: false, reason: 'NOT_OWNED', message: t('Aún no tienes «{name}»: consigue cartas ganando partidas.', { name: card.name }) };
   const limit = copyLimit(card.id, owned);
   if (copiesOf(selection, card.id) >= limit) {
+    if (UNIQUE_CARDS.has(card.id) && (owned?.[card.id] ?? 1) >= 1) return { ok: false, reason: 'MAX_COPIES', message: t('{name} es una carta única: solo puedes llevar una copia en el mazo.', { name: card.name }) };
     return { ok: false, reason: 'MAX_COPIES', message: limit < MAX_COPIES ? t('Solo tienes {limit} {v2} de {name}.', { limit: limit, v2: limit === 1 ? t('copia') : t('copias'), name: card.name }) : t('Solo puedes llevar {MAX_COPIES} copias de {name}.', { MAX_COPIES: MAX_COPIES, name: card.name }) };
   }
   const costLimit = DECK_COMPOSITION[card.cost] ?? 0;
@@ -88,7 +95,7 @@ export function validateDeck(selection: DeckSelection, collection: readonly Card
     if (!known.has(id)) continue;
     const limit = copyLimit(id, owned);
     if (owned !== undefined && (owned[id] ?? 0) === 0) problems.push(t('Aún no tienes {v1}.', { v1: names.get(id) ?? id }));
-    else if (copiesOf(selection, id) > limit) problems.push(limit < MAX_COPIES ? t('{v1} lleva más copias de las que tienes ({limit}).', { v1: names.get(id) ?? id, limit: limit }) : t('{v1} lleva más de {MAX_COPIES} copias.', { v1: names.get(id) ?? id, MAX_COPIES: MAX_COPIES }));
+    else if (copiesOf(selection, id) > limit) problems.push(UNIQUE_CARDS.has(id) && (owned?.[id] ?? 1) >= 1 ? t('{v1} es una carta única: solo puedes llevar una copia.', { v1: names.get(id) ?? id }) : limit < MAX_COPIES ? t('{v1} lleva más copias de las que tienes ({limit}).', { v1: names.get(id) ?? id, limit: limit }) : t('{v1} lleva más de {MAX_COPIES} copias.', { v1: names.get(id) ?? id, MAX_COPIES: MAX_COPIES }));
   }
   const curve = curveOf(selection, collection);
   for (const [costText, amount] of Object.entries(DECK_COMPOSITION)) {

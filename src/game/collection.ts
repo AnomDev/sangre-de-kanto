@@ -15,6 +15,20 @@ const STORAGE_VERSION = 1;
  */
 export const MAX_OWNED_COPIES = 99;
 
+/** Cuenta de pruebas: al iniciar sesión con este nombre de entrenador se le dan todas las cartas con el máximo de copias. */
+export const TEST_ACCOUNT_NAME = 'admin';
+
+/** Si ese nombre de entrenador es el de la cuenta de pruebas (sin distinguir mayúsculas). */
+export const isTestAccount = (name: string | null): boolean => name !== null && name.trim().toLowerCase() === TEST_ACCOUNT_NAME;
+
+/** Todas las cartas del catálogo con `MAX_OWNED_COPIES` copias. Devuelve la misma colección si ya las tiene, para no provocar guardados de más. */
+export function withAllCards(state: CollectionState, catalog: readonly Card[]): CollectionState {
+  if (catalog.every((card) => state.owned[card.id] === MAX_OWNED_COPIES)) return state;
+  const owned: Record<string, number> = { ...state.owned };
+  for (const card of catalog) owned[card.id] = MAX_OWNED_COPIES;
+  return trackProgress(state, { ...state, owned });
+}
+
 /** Subconjunto de `Storage` que usa la colección (permite probarla sin navegador). */
 export interface CollectionStorage {
   getItem(key: string): string | null;
@@ -56,7 +70,7 @@ export const progressFields = (state: CollectionState): { readonly seen?: string
 const byPokedexNumber = (a: string, b: string): number => Number(a) - Number(b);
 
 /**
- * Las cartas que has tenido, como un mapa de bits en hexadecimal: la carta n es el bit n-1 (cuatro cartas por dígito). Las 386 caben en 97 caracteres, frente
+ * Las cartas que has tenido, como un mapa de bits en hexadecimal: la carta n es el bit n-1 (cuatro cartas por dígito). Las 493 caben en 124 caracteres, frente
  * a unos 2000 de una lista de números, y eso es espacio que `meta` (con un tope fijo en las reglas de Firebase) dedica a las estadísticas.
  */
 export function encodeSeen(ids: readonly string[]): string {

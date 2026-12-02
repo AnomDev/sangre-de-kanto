@@ -88,9 +88,35 @@ export const tierOfCost = (cost: number): PatternTier => (cost >= 3 ? 3 : cost <
 /** Posición estable en [0, count) para un número de Pokédex: reparto uniforme y distinto para los números consecutivos (las líneas evolutivas no repiten forma). */
 export const variantIndex = (id: number, count: number): number => Math.min(count - 1, Math.floor(((id * 0.6180339887498949) % 1) * count));
 
-/** Áreas a medida de algunos Pokémon, por número de Pokédex: ignoran la familia, el coste y la variante. Porygon (137) solo conquista las dos casillas de delante. */
+/**
+ * Áreas a medida de algunos Pokémon, por número de Pokédex: ignoran la familia, el coste y la variante. Porygon (137) solo conquista las dos casillas de delante.
+ * Los legendarios y singulares de Sinnoh y siete de sus evoluciones más emblemáticas llevan una forma propia, distinta de las 45 de la biblioteca.
+ */
 export const PATTERN_OVERRIDES: Readonly<Record<number, Shape>> = {
   137: [[0, 1], [0, 2]],
+  // Sinnoh: evoluciones emblemáticas
+  445: [[0, 1], [0, 2], [-1, 1], [1, 1], [-1, -1]],
+  448: [[0, 1], [0, 2], [-1, 1], [0, -1], [1, -1]],
+  462: [[-1, 0], [1, 0], [0, 1], [-1, 2], [1, 2]],
+  464: [[-2, 0], [2, 0], [0, 1], [0, 2], [0, -1]],
+  474: [[0, 1], [0, 2], [-1, 1], [1, 1], [2, 1]],
+  475: [[-1, 1], [-1, 2], [1, 1], [1, 2], [0, -1]],
+  477: [[-1, 0], [1, 0], [-1, 2], [1, 2], [0, -1]],
+  // Sinnoh: legendarios y singulares
+  480: [[-1, 1], [1, 1], [0, 2], [-2, 0], [2, 0]],
+  481: [[-1, 1], [1, 1], [-1, -1], [1, -1], [0, 2]],
+  482: [[0, 1], [0, 2], [-2, 1], [2, 1], [0, -1]],
+  483: [[0, 1], [0, 2], [0, -1], [0, -2], [-1, 1]],
+  484: [[-2, 1], [2, 1], [0, 2], [-1, 1], [1, 1]],
+  485: [[0, 1], [0, 2], [1, 1], [1, 2], [-1, 2]],
+  486: [[-2, 0], [2, 0], [-1, 1], [1, 1], [0, 1]],
+  487: [[-2, 1], [2, 1], [-1, 2], [1, 2], [0, -1]],
+  488: [[-1, 1], [1, 1], [0, 1], [-2, 2], [2, 2]],
+  489: [[-1, 1], [1, 1], [0, 2], [0, -1]],
+  490: [[-1, 0], [1, 0], [-1, 1], [1, 1], [0, 2]],
+  491: [[-1, 2], [1, 2], [0, 1], [0, -1], [-2, 0]],
+  492: [[-1, 1], [1, 1], [-1, 0], [1, 0], [0, -1]],
+  493: [[0, 1], [0, 2], [-1, 0], [1, 0], [0, -2]],
 };
 
 /**

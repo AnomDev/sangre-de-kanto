@@ -85,31 +85,39 @@ test('menú: sin cuentas en esta versión es el de siempre (sin barra de cuenta)
   assert.match(text(html), /Entra en una sala abierta, crea la tuya o pasa el código a tu rival/);
 });
 
-test('menú, invitado: se ve que juegas como invitado, el botón para iniciar sesión y que online necesita cuenta', () => {
+test('menú, invitado: Ajustes (solo el icono) y «Mi cuenta» para iniciar sesión, se ve que juegas como invitado y que online necesita cuenta', () => {
   const html = menu({ account: { email: null, sync: 'local' }, onOpenAccount: noop });
   const plain = text(html);
-  assert.match(html, /data-account-bar/);
+  assert.doesNotMatch(html, /data-account-bar/, 'la barra de cuenta del centro ya no existe');
+  assert.match(html, /data-menu-settings="true"[^>]*aria-label="Ajustes"/, 'Ajustes es un botón con solo el icono');
+  assert.doesNotMatch(html.match(/<button[^>]*data-menu-settings[^>]*>[\s\S]*?<\/button>/)[0].replace(/<[^>]+>/g, '').trim(), /\S/, 'sin texto dentro');
+  assert.match(html, /data-menu-account="true"[^>]*title="Iniciar sesión"/, 'sin sesión, Mi cuenta lleva a iniciarla');
   assert.match(plain, /Jugando como invitado/);
   assert.match(plain, /Tu colección solo está en este navegador/);
-  assert.match(html, /data-menu-account="true"[^>]*>\s*Iniciar sesión/);
   assert.match(plain, /Necesitas una cuenta para jugar online: inicia sesión o créala \(es gratis\)/);
   assert.doesNotMatch(html, /data-sync-status/);
   assert.doesNotMatch(html.match(/<button[^>]*data-play-online[^>]*>/)[0], /disabled=""/, 'se puede pulsar: lleva a crear la cuenta');
 });
 
-test('menú, con sesión: correo, botón «Cuenta» y el estado de la colección en la nube', () => {
-  const synced = menu({ account: { email: 'ash@correo.com', sync: 'synced' }, onOpenAccount: noop });
-  assert.match(text(synced), /ash@correo\.com/);
-  assert.match(synced, /data-menu-account="true"[^>]*>\s*Cuenta/);
-  assert.match(synced, /data-sync-status[^>]*class="[^"]*text-emerald-300/);
-  assert.match(text(synced), /Colección guardada en tu cuenta/);
+test('menú, con sesión: el correo NO sale en el menú; sí en el panel «Mi cuenta», con el nombre, el estado de la nube y los botones de estadísticas y amigos', () => {
+  const synced = menu({ account: { email: 'ash@correo.com', sync: 'synced' }, onOpenAccount: noop, trainerName: 'Ash_K' });
+  assert.doesNotMatch(text(synced), /ash@correo\.com/, 'el correo es privado: no se pinta en el menú');
+  assert.match(synced, /data-menu-account="true"[^>]*title="Mi cuenta"/);
+  assert.match(text(synced), /Mi cuenta/);
   assert.match(text(synced), /Entra en una sala abierta, crea la tuya/, 'con sesión ya no pide cuenta');
   assert.doesNotMatch(text(synced), /Necesitas una cuenta/);
-  assert.match(text(menu({ account: { email: 'ash@correo.com', sync: 'saving' }, onOpenAccount: noop })), /Guardando en tu cuenta/);
-  const failed = menu({ account: { email: 'ash@correo.com', sync: 'error' }, onOpenAccount: noop });
-  assert.match(text(failed), /Sin sincronizar: se guardará en cuanto haya conexión/);
-  assert.match(failed, /data-sync-status[^>]*class="[^"]*text-amber-300/);
-  assert.doesNotMatch(menu({ account: { email: 'ash@correo.com', sync: 'local' }, onOpenAccount: noop }), /data-sync-status/);
+  const panel = (sync, extra = {}) => view.accountMenuView({ email: 'ash@correo.com', trainerName: 'Ash_K', avatar: null, sync, friendsAlerts: 0, profile: undefined, onChangeAvatar: noop, onRemoveAvatar: noop, onOpenFriends: noop, onManageAccount: noop, onClose: noop, ...extra });
+  const open = panel({ text: 'Colección guardada en tu cuenta', tone: 'text-emerald-300' });
+  assert.match(open, /data-account-menu-email[^>]*>ash@correo\.com</, 'en el panel sí está el correo');
+  assert.match(open, /data-account-menu-name[^>]*>[\s\S]*Ash_K/);
+  assert.match(open, /data-sync-status[^>]*class="[^"]*text-emerald-300/);
+  assert.match(text(open), /Colección guardada en tu cuenta/);
+  for (const hook of ['data-avatar-change', 'data-account-menu-stats', 'data-account-menu-friends', 'data-account-menu-manage']) assert.match(open, new RegExp(hook), hook);
+  assert.match(text(panel({ text: 'Sin sincronizar: se guardará en cuanto haya conexión', tone: 'text-amber-300' })), /Sin sincronizar/);
+  assert.doesNotMatch(panel(null), /data-sync-status/);
+  assert.doesNotMatch(panel(null, { onOpenFriends: undefined }), /data-account-menu-friends/, 'sin Firebase no hay amigos');
+  assert.match(panel(null, { friendsAlerts: 3 }), /data-friends-alerts[^>]*>3</, 'avisos pendientes de amigos');
+  assert.match(panel(null, { trainerName: null, onChooseName: noop }), /data-account-menu-choose-name/, 'sin nombre se ofrece elegirlo');
 });
 
 test('menú: el aviso de la colección (migración, otro dispositivo, sin conexión) se puede cerrar', () => {

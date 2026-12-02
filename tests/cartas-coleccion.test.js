@@ -174,25 +174,27 @@ test('perder o empatar no da carta pero suma a la garantía; tras varias derrota
   assert.equal(next.state.pity.uncommon, 0);
 });
 
-test('online: hay un límite diario de cartas; después sigue contando para la garantía, y al día siguiente se renueva', () => {
-  const limit = DROP_CONFIG.onlineDailyDrops;
+test('online: una partida contra otra persona nunca da carta ni mueve la garantía (así no se fabrican premios con varias cuentas); contra la IA no cambia nada', () => {
   let state = initialCollection();
-  for (let index = 0; index < limit; index++) {
-    const result = claimReward(state, catalog, win(`o${index}`, 'online'), { rng: seededRng(index), today: TODAY });
-    assert.equal(result.reward.kind, 'card');
-    state = result.state;
+  const total = () => Object.values(state.owned).reduce((sum, copies) => sum + copies, 0);
+  const start = total();
+  for (const outcome of ['win', 'loss', 'draw']) {
+    for (let index = 0; index < 5; index++) {
+      const result = claimReward(state, catalog, { key: `o-${outcome}-${index}`, mode: 'online', outcome }, { rng: seededRng(index), today: TODAY });
+      assert.deepEqual(result.reward, { kind: 'online', outcome });
+      assert.equal(total(), start, 'no entra ninguna carta');
+      assert.deepEqual(result.state.pity, state.pity, 'la garantía no se mueve');
+      assert.deepEqual(result.state.owned, state.owned);
+      assert.ok(result.state.claimed.includes(`o-${outcome}-${index}`), 'y esa partida no se reclama otra vez');
+      state = result.state;
+    }
   }
-  const total = Object.values(state.owned).reduce((sum, copies) => sum + copies, 0);
-  const blocked = claimReward(state, catalog, win('o-extra', 'online'), { rng: seededRng(99), today: TODAY });
-  assert.deepEqual(blocked.reward, { kind: 'limit', limit });
-  assert.equal(Object.values(blocked.state.owned).reduce((sum, copies) => sum + copies, 0), total, 'no entra ninguna carta');
-  assert.ok(blocked.state.pity.uncommon > state.pity.uncommon || blocked.state.pity.uncommon === 0, 'la victoria sigue sumando a la garantía');
-  assert.ok(blocked.state.claimed.includes('o-extra'), 'y esa partida no se reclama otra vez');
-  const versusAi = claimReward(blocked.state, catalog, win('ia-despues'), { rng: seededRng(8), today: TODAY });
-  assert.equal(versusAi.reward.kind, 'card', 'contra la IA no hay límite');
-  const tomorrow = claimReward(blocked.state, catalog, win('o-manana', 'online'), { rng: seededRng(9), today: '2026-11-29' });
-  assert.equal(tomorrow.reward.kind, 'card');
-  assert.deepEqual(tomorrow.state.online, { day: '2026-11-29', drops: 1 });
+  const again = claimReward(state, catalog, { key: 'o-win-0', mode: 'online', outcome: 'win' }, { rng: seededRng(1), today: TODAY });
+  assert.equal(again.reward, null, 'la misma partida no se vuelve a reclamar');
+  const versusAi = claimReward(state, catalog, win('ia-despues'), { rng: seededRng(8), today: TODAY });
+  assert.equal(versusAi.reward.kind, 'card', 'contra la IA sigue dando carta');
+  const tomorrow = claimReward(state, catalog, win('o-manana', 'online'), { rng: seededRng(9), today: '2026-11-29' });
+  assert.deepEqual(tomorrow.reward, { kind: 'online', outcome: 'win' }, 'otro día, igual');
 });
 
 test('progresión: 300 victorias llenan la colección de forma gradual, con cartas siempre válidas y algunas raras', () => {

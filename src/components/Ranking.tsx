@@ -48,8 +48,8 @@ export function Ranking({ uid, myName, total, onClose, onChooseName, backend = l
     setView({ status: 'loading' });
     try {
       await prepareLazy();
-      const raw = await withTimeout(backend.ranking(RANKING_LIMIT), ONLINE_TIMEOUT_MS);
-      setView({ status: 'ready', rows: rankProfiles(raw) });
+      const raw = await withTimeout(backend.ranking(RANKING_LIMIT + 1), ONLINE_TIMEOUT_MS);
+      setView({ status: 'ready', rows: rankProfiles(raw).slice(0, RANKING_LIMIT) });
     } catch (cause) {
       setView({
         status: 'error',

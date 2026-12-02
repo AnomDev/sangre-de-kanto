@@ -336,10 +336,12 @@ test('diálogo del nombre: avisa de que es definitivo, pide confirmarlo y no dej
   assert.doesNotMatch(english, /definitivo|nunca más|Guardar/);
 });
 
-test('ranking: columnas pedidas (posición, nombre, victorias, empates, derrotas, Pokédex y euros gastados), medallas y tu fila marcada', () => {
+test('ranking: columnas (posición, nombre con foto, victorias, empates, derrotas, % de victorias y Pokédex; sin «Gastado»), medallas y tu fila marcada', () => {
   const html = view.rankingView(sampleRows(), 'u-misty', 'Misty');
   const plain = text(html);
-  for (const column of ['Pos.', 'Entrenador', 'Victorias', 'Empates', 'Derrotas', 'Pokédex', 'Gastado']) assert.match(plain, new RegExp(column), column);
+  for (const column of ['Pos.', 'Entrenador', 'Victorias', 'Empates', 'Derrotas', '% de victorias', 'Pokédex']) assert.match(plain, new RegExp(column.replace('%', '%')), column);
+  assert.doesNotMatch(plain, /Gastado/, 'el dato de euros gastados ya no se enseña');
+  assert.doesNotMatch(html, /data-rank-spent/);
   const rows = [...html.matchAll(/<tr[^>]*data-rank-row="(\d+)"[^>]*>([\s\S]*?)<\/tr>/g)];
   assert.deepEqual(rows.map(row => row[1]), ['1', '2', '3', '4']);
   const first = text(rows[0][2]);
@@ -347,7 +349,12 @@ test('ranking: columnas pedidas (posición, nombre, victorias, empates, derrotas
   assert.match(first, /Ash/);
   assert.match(first, /120/);
   assert.match(first, /151 \/ 151/, 'Pokédex: cartas que ha tenido / total');
-  assert.match(first, /1\.234 €|1,234 €|1234 €/, 'euros gastados con el símbolo €');
+  assert.doesNotMatch(first, /€/, 'sin euros');
+  assert.match(html, /data-rank-winrate[^>]*>76,4 %</, 'Ash: 120 de 157 partidas');
+  assert.match(html, /data-rank-winrate[^>]*>78,4 %</, 'Misty: 80 de 102');
+  assert.match(html, /data-rank-winrate[^>]*>83,3 %</, 'Brock: 45 de 54');
+  assert.match(html, /data-rank-winrate[^>]*>75 %</, 'Gary: 12 de 16');
+  assert.match(rows[0][2], /data-rank-open/, 'cada entrenador se puede abrir para ver sus KPIs');
   assert.match(text(rows[1][2]), /🥈.*Misty/);
   assert.match(text(rows[2][2]), /🥉.*Brock/);
   assert.match(text(rows[3][2]), /^\s*4\s+Gary/, 'a partir del cuarto, el número');
@@ -357,6 +364,29 @@ test('ranking: columnas pedidas (posición, nombre, victorias, empates, derrotas
   assert.match(html, /data-rank-draws[^>]*>7</);
   assert.match(html, /data-rank-losses[^>]*>30</);
   assert.doesNotMatch(html, /data-ranking-noname/, 'con nombre no se te pide elegirlo');
+});
+
+test('ficha de un entrenador (al pulsarlo en el ranking): partidas, % de victorias, victorias, derrotas, empates y Pokédex; nunca el correo ni los euros', () => {
+  const [ash] = sampleRows();
+  const html = view.playerKpisView({ row: ash, total: 151, mine: false, onClose() {} });
+  const plain = text(html);
+  assert.match(html, /data-player-kpis/);
+  assert.match(html, /role="dialog"/);
+  assert.match(plain, /Ash/);
+  assert.match(plain, /Puesto n\.º 1 del ranking/);
+  assert.match(html, /data-player-kpi="games"[\s\S]*?>157</, 'partidas jugadas = victorias + empates + derrotas');
+  assert.match(html, /data-player-kpi="winrate"[\s\S]*?>76,4 %</);
+  assert.match(plain, /120 de 157/);
+  assert.match(html, /data-player-kpi="wins"[\s\S]*?>120</);
+  assert.match(html, /data-player-kpi="losses"[\s\S]*?>30</);
+  assert.match(html, /data-player-kpi="draws"[\s\S]*?>7</);
+  assert.match(html, /data-player-kpi="dex"[\s\S]*?>151 \/ 151</);
+  assert.doesNotMatch(plain, /Gastado|€|@/);
+  assert.doesNotMatch(plain, /\(tú\)/);
+  assert.match(text(view.playerKpisView({ row: ash, total: 151, mine: true, onClose() {} })), /\(tú\)/, 'tu propia ficha lo indica');
+  const none = text(view.playerKpisView({ row: { ...ash, wins: 0, draws: 0, losses: 0 }, total: 151, mine: false, onClose() {} }));
+  assert.match(none, /Todavía no tiene partidas registradas/);
+  assert.doesNotMatch(none, /data-player-kpi="winrate"/);
 });
 
 test('ranking: sin nombre se te invita a elegirlo, vacío lo explica, y en inglés sale todo en inglés', () => {
@@ -370,22 +400,23 @@ test('ranking: sin nombre se te invita a elegirlo, vacío lo explica, y en ingl�
   assert.doesNotMatch(empty, /data-ranking-table/);
   view.setLanguage('en');
   const english = text(view.rankingView(sampleRows(), 'u-misty', 'Misty'));
-  for (const word of ['Pos.', 'Trainer', 'Wins', 'Draws', 'Losses', 'Pokédex', 'Spent', 'Ranking', 'Refresh']) assert.match(english, new RegExp(word), word);
-  assert.doesNotMatch(english, /Entrenador|Victorias|Gastado|Actualizar|Volver/);
+  for (const word of ['Pos.', 'Trainer', 'Wins', 'Draws', 'Losses', '% of wins', 'Pokédex', 'Ranking', 'Refresh']) assert.match(english, new RegExp(word), word);
+  assert.doesNotMatch(english, /Entrenador|Victorias|Gastado|Spent|Actualizar|Volver/);
   assert.match(english, /Back/);
 });
 
-test('menú: enseña tu nombre de entrenador, invita a elegirlo si no lo tienes y tiene el botón del ranking', () => {
+test('menú: invita a elegir el nombre de entrenador si no lo tienes, tiene el botón del ranking, y el nombre y el correo viven en «Mi cuenta»', () => {
   const base = { hasCollection: true, onlineConfigured: true, deckIsCustom: false, onPlayAi() {}, onPlayOnline() {}, onOpenDeckBuilder() {}, onOpenAccount() {}, account: { email: 'ash@example.com', sync: 'synced' } };
   const withoutName = view.menuAccount({ ...base, trainerName: null, onChooseName() {}, onOpenRanking() {} });
   assert.match(withoutName, /data-choose-name/);
   assert.match(text(withoutName), /Elige tu nombre de entrenador para aparecer en el ranking/);
-  assert.match(withoutName, /data-account-label[^>]*>ash@example\.com</);
+  assert.doesNotMatch(withoutName, /ash@example\.com/, 'el correo no sale en el menú');
+  assert.match(withoutName, /data-menu-account="true"/);
   assert.match(withoutName, /data-menu-ranking/);
   assert.match(text(withoutName), /Ranking Los mejores entrenadores, ordenados por victorias/);
   const named = view.menuAccount({ ...base, trainerName: 'Ash_Ketchum', onChooseName() {}, onOpenRanking() {} });
-  assert.match(named, /data-account-label[^>]*>Ash_Ketchum</, 'con nombre, la barra de cuenta lo enseña');
   assert.doesNotMatch(named, /data-choose-name/);
+  assert.match(view.accountMenuView({ email: 'ash@example.com', trainerName: 'Ash_Ketchum', avatar: null, sync: null, friendsAlerts: 0, profile: undefined, onChangeAvatar() {}, onRemoveAvatar() {}, onManageAccount() {}, onClose() {} }), /data-account-menu-name[^>]*>[\s\S]*Ash_Ketchum/, 'con nombre, el panel de la cuenta lo enseña');
   const guest = view.menuAccount({ ...base, account: { email: null }, onOpenRanking() {} });
   assert.doesNotMatch(guest, /data-choose-name/, 'un invitado no tiene nombre que elegir');
   assert.match(guest, /data-menu-ranking/, 'pero puede abrir el ranking (le pedirá iniciar sesión)');
@@ -395,7 +426,8 @@ test('menú: enseña tu nombre de entrenador, invita a elegirlo si no lo tienes 
 test('la aplicación conecta nombre y ranking: perfil con la sesión, diálogo en el menú y en el ranking y nombre de la cuenta en las salas', async () => {
   const app = await readFile(new URL('../src/App.tsx', import.meta.url), 'utf8');
   assert.match(app, /useProfile\(uid, coll\.state, coll\.status === 'ready'\)/, 'el perfil solo se publica con la colección ya leída');
-  assert.match(app, /<NameDialog onChoose=\{profile\.chooseName\}/);
+  assert.match(app, /<NameDialog onChoose=\{chooseName\}/);
+  assert.match(app, /profile\.chooseName\(input\)/, 'el diálogo sigue pasando por el perfil para reservar el nombre');
   assert.match(app, /screen === 'ranking'/);
   assert.match(app, /onOpenAccount\('ranking'/, 'un invitado que abre el ranking pasa por iniciar sesión y vuelve');
   assert.match(app, /accountName=\{profile\.name\}/, 'el nombre de la cuenta llega a las salas');

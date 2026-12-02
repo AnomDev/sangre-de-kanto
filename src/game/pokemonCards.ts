@@ -1,11 +1,12 @@
 import type { Ability, Card } from './types.ts';
 import { patternFor } from './patterns.ts';
+import { BABY_NUMBERS } from './pokedexData.ts';
 import { t } from '../i18n/index.ts';
 
 export { patternFor } from './patterns.ts';
 
-/** Cuántos Pokémon hay: Kanto, Johto y Hoenn (las tres primeras generaciones). */
-export const POKEDEX_SIZE = 386;
+/** Cuántos Pokémon hay: Kanto, Johto, Hoenn y Sinnoh (las cuatro primeras generaciones). */
+export const POKEDEX_SIZE = 493;
 
 export const officialArtworkUrl = (id: number | string): string =>
   `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/${id}.png`;
@@ -72,11 +73,25 @@ export const baseStatTotal = (summary: PokemonSummary): number => {
   return STAT_NAMES.reduce((total, name) => total + stats[name], 0);
 };
 
+/** Los bebés (Pichu, Munchlax...) cuestan siempre 1, aunque sus estadísticas den más: evolucionan hacia delante y empiezan baratos. */
+const BABY: ReadonlySet<number> = new Set(BABY_NUMBERS);
+
 /** Coste en peones: BST < 380 -> 1; BST < 495 -> 2; el resto -> 3. */
 export const costFromBst = (bst: number): number => (bst < 380 ? 1 : bst < 495 ? 2 : 3);
 
 /** Poder (1 a 8): el mayor entre ataque y ataque especial dividido entre 20. */
 export const powerFromAttack = (attack: number, specialAttack: number): number => Math.min(8, Math.max(1, Math.round(Math.max(attack, specialAttack) / 20)));
+
+/**
+ * Poder fijado a mano por número de Pokédex (manda sobre `powerFromAttack`):
+ * - Mewtwo (150): 11, la carta más fuerte del juego, a cambio del handicap de su habilidad (`BACKLASH` -1: tus cartas de las otras filas pierden poder al jugarla). Medido en
+ *   12.000 partidas simuladas, con -2 solo compensaba el 4 % de las veces (menos que una carta normal de coste 3, un 13 %); con -1 compensa un 12 %, y un 54 % con pocas cartas propias.
+ * - Mew (151): 3, porque su fuerza está en la habilidad (`BLESSING`: tus cartas de las otras filas ganan poder).
+ * - Slaking (289): 5, lo mínimo que permite la regla de evoluciones (nunca peor que Vigoroth, 4). Su Furia (+1 por cada carta tuya que haya al jugarlo) es lo que pesa:
+ *   con +2 y 5 cartas propias valía 15, más que Mewtwo; con +1 vale 10.
+ * - Ho-Oh (250), Rayquaza (384) y Arceus (493): 11, como Mewtwo, cada uno con su handicap (`PHOENIX_PACT`, `CLEAR_SKY` y `RESET`).
+ */
+export const POWER_OVERRIDES: Readonly<Record<number, number>> = { 150: 11, 151: 3, 289: 5, 250: 11, 384: 11, 493: 11 };
 
 /** Descripción breve del efecto de una habilidad, para mostrarla en la carta. */
 export function describeAbility(ability: Ability): string {
@@ -90,12 +105,17 @@ export function describeAbility(ability: Ability): string {
   if (type === 'SMITE') return t('Al jugarla: -{value} de poder a la carta rival más fuerte del tablero (a 0, se destruye).', { value: value });
   if (type === 'DRAIN') return t('Al jugarla: -{value} de poder a la carta rival más fuerte del tablero (a 0, se destruye) y ella gana +{value}.', { value: value });
   if (type === 'SELF_SURGE') return t('Al jugarla: gana +{value} de poder por cada otra carta tuya que haya en el tablero.', { value: value });
+  if (type === 'BACKLASH') return t('Al jugarla: -{value} de poder a tus cartas de las otras filas (a 0, se destruyen). La fila de esta carta queda a salvo.', { value: value });
+  if (type === 'BLESSING') return t('Al jugarla: +{value} de poder a tus cartas de las otras filas. La fila de esta carta no se mejora.', { value: value });
+  if (type === 'CLEAR_SKY') return value === 1 ? t('Al jugarla: destruye tus demás cartas de la columna más cercana a ti (la primera que se rellena) y sus casillas vuelven a ti con 1 peón.') : t('Al jugarla: destruye tus demás cartas de las {value} columnas más cercanas a ti (las primeras que se rellenan) y sus casillas vuelven a ti con 1 peón.', { value: value });
+  if (type === 'PHOENIX_PACT') return t('Al jugarla: destruye tu carta más fuerte del tablero y su casilla pasa a tu rival con 1 peón.');
+  if (type === 'RESET') return t('Al jugarla, si vas perdiendo alguna fila: destruye todas las cartas de coste {value} o más (tuyas y rivales) y ella queda con poder 4. Si no, conserva su poder.', { value: value });
   return t('Al jugarla: elige una carta del tablero (tuya o rival) y se transforma en ella, con {value} menos de poder.', { value: value });
 }
 
 /**
  * Habilidades a medida (por número de Pokédex) que sustituyen a las de `abilityFor`: las evoluciones finales de las líneas de tres etapas (sin contar al bebé),
- * los legendarios y singulares y Ditto. En Johto y Hoenn también llevan una las cartas gordas de coste 3 y los finales fuertes de coste 2 (valor 1 o 2). Son las más potentes del juego. Siguen el patrón de Kanto: los iniciales y las bestias de combate golpean (`SMITE`,
+ * los legendarios y singulares y Ditto. En Johto, Hoenn y Sinnoh también llevan una las cartas gordas de coste 3 y los finales fuertes de coste 2 (valor 1 o 2). Son las más potentes del juego. Siguen el patrón de Kanto: los iniciales y las bestias de combate golpean (`SMITE`,
  * `ROW_BLAST`), los de apoyo mejoran (`GLOBAL_BUFF`, `ROW_COMMANDER`) y los más oscuros roban (`DRAIN`) o debilitan (`GLOBAL_DEBUFF`); el valor sube con
  * el poder y la rareza (1 a 3 para las evoluciones, 2 a 4 para los legendarios).
  */
@@ -120,8 +140,8 @@ export const SIGNATURE_ABILITIES: Readonly<Record<number, Ability>> = {
   145: { type: 'SMITE', value: 4 },
   146: { type: 'DRAIN', value: 4 },
   149: { type: 'ROW_COMMANDER', value: 3 },
-  150: { type: 'GLOBAL_DEBUFF', value: 2 },
-  151: { type: 'GLOBAL_BUFF', value: 2 },
+  150: { type: 'BACKLASH', value: 1 },
+  151: { type: 'BLESSING', value: 2 },
   // Johto: evoluciones finales
   154: { type: 'GLOBAL_BUFF', value: 1 },
   157: { type: 'ROW_BLAST', value: 2 },
@@ -158,7 +178,7 @@ export const SIGNATURE_ABILITIES: Readonly<Record<number, Ability>> = {
   244: { type: 'DRAIN', value: 4 },
   245: { type: 'ROW_BLAST', value: 3 },
   249: { type: 'GLOBAL_DEBUFF', value: 2 },
-  250: { type: 'GLOBAL_BUFF', value: 2 },
+  250: { type: 'PHOENIX_PACT', value: 1 },
   251: { type: 'ROW_COMMANDER', value: 3 },
   // Hoenn: evoluciones finales
   254: { type: 'SELF_SURGE', value: 1 },
@@ -169,7 +189,7 @@ export const SIGNATURE_ABILITIES: Readonly<Record<number, Ability>> = {
   272: { type: 'ROW_COMMANDER', value: 2 },
   275: { type: 'DRAIN', value: 2 },
   282: { type: 'ROW_COMMANDER', value: 2 },
-  289: { type: 'SELF_SURGE', value: 2 },
+  289: { type: 'SELF_SURGE', value: 1 },
   295: { type: 'ROW_BLAST', value: 1 },
   306: { type: 'GLOBAL_BUFF', value: 1 },
   330: { type: 'ROW_COMMANDER', value: 2 },
@@ -206,9 +226,60 @@ export const SIGNATURE_ABILITIES: Readonly<Record<number, Ability>> = {
   381: { type: 'DRAIN', value: 3 },
   382: { type: 'GLOBAL_DEBUFF', value: 2 },
   383: { type: 'SMITE', value: 4 },
-  384: { type: 'DRAIN', value: 4 },
+  384: { type: 'CLEAR_SKY', value: 3 },
   385: { type: 'GLOBAL_BUFF', value: 2 },
   386: { type: 'SELF_SURGE', value: 2 },
+  // Sinnoh: evoluciones finales de las líneas de tres etapas
+  389: { type: 'GLOBAL_BUFF', value: 1 },
+  392: { type: 'SELF_SURGE', value: 2 },
+  395: { type: 'SMITE', value: 2 },
+  398: { type: 'ROW_COMMANDER', value: 1 },
+  405: { type: 'ROW_BLAST', value: 2 },
+  445: { type: 'SMITE', value: 3 },
+  462: { type: 'GLOBAL_DEBUFF', value: 1 },
+  464: { type: 'ROW_BLAST', value: 2 },
+  473: { type: 'SELF_SURGE', value: 2 },
+  474: { type: 'DRAIN', value: 2 },
+  475: { type: 'SMITE', value: 2 },
+  477: { type: 'DRAIN', value: 2 },
+  // Sinnoh: cartas gordas de coste 3 y finales de coste 2 que se quedaban sin habilidad
+  407: { type: 'GLOBAL_DEBUFF', value: 1 },
+  414: { type: 'SELF_SURGE', value: 1 },
+  416: { type: 'ROW_COMMANDER', value: 1 },
+  419: { type: 'SELF_SURGE', value: 1 },
+  424: { type: 'SELF_SURGE', value: 1 },
+  430: { type: 'DEBUFF_ENEMIES', value: 2 },
+  437: { type: 'ROW_COMMANDER', value: 1 },
+  411: { type: 'ROW_COMMANDER', value: 1 },
+  441: { type: 'ROW_COMMANDER', value: 1 },
+  448: { type: 'ROW_COMMANDER', value: 2 },
+  455: { type: 'SELF_SURGE', value: 1 },
+  460: { type: 'ROW_COMMANDER', value: 1 },
+  461: { type: 'SMITE', value: 2 },
+  466: { type: 'ROW_BLAST', value: 2 },
+  467: { type: 'SMITE', value: 2 },
+  468: { type: 'GLOBAL_BUFF', value: 1 },
+  469: { type: 'SELF_SURGE', value: 1 },
+  470: { type: 'SELF_SURGE', value: 1 },
+  471: { type: 'ROW_COMMANDER', value: 1 },
+  472: { type: 'SELF_SURGE', value: 1 },
+  476: { type: 'ROW_COMMANDER', value: 1 },
+  479: { type: 'SELF_SURGE', value: 1 },
+  // Sinnoh: legendarios y singulares
+  480: { type: 'GLOBAL_BUFF', value: 2 },
+  481: { type: 'ROW_COMMANDER', value: 2 },
+  482: { type: 'SMITE', value: 3 },
+  483: { type: 'SMITE', value: 4 },
+  484: { type: 'ROW_BLAST', value: 3 },
+  485: { type: 'DRAIN', value: 3 },
+  486: { type: 'SELF_SURGE', value: 2 },
+  487: { type: 'GLOBAL_DEBUFF', value: 2 },
+  488: { type: 'ROW_COMMANDER', value: 3 },
+  489: { type: 'GLOBAL_BUFF', value: 1 },
+  490: { type: 'GLOBAL_BUFF', value: 2 },
+  491: { type: 'DRAIN', value: 3 },
+  492: { type: 'SELF_SURGE', value: 2 },
+  493: { type: 'RESET', value: 2 },
 };
 
 /**
@@ -234,9 +305,14 @@ const NAME_EXCEPTIONS: Readonly<Record<string, string>> = {
   farfetchd: "Farfetch'd",
   'ho-oh': 'Ho-Oh',
   'deoxys-normal': 'Deoxys',
+  'wormadam-plant': 'Wormadam',
+  'giratina-altered': 'Giratina',
+  'shaymin-land': 'Shaymin',
+  'mime-jr': 'Mime Jr.',
+  'porygon-z': 'Porygon-Z',
 };
 
-/** Nombre para mostrar: capitalizado y con las excepciones de las tres primeras generaciones. */
+/** Nombre para mostrar: capitalizado y con las excepciones de las cuatro primeras generaciones. */
 export function displayName(apiName: string): string {
   const exception = NAME_EXCEPTIONS[apiName];
   if (exception !== undefined) return exception;
@@ -250,14 +326,14 @@ export function displayName(apiName: string): string {
 export function pokemonToCard(summary: PokemonSummary): Card {
   const stats = statsOf(summary);
   const primary = [...summary.types].sort((a, b) => a.slot - b.slot)[0].type.name;
-  const cost = costFromBst(baseStatTotal(summary));
+  const cost = BABY.has(summary.id) ? 1 : costFromBst(baseStatTotal(summary));
   const ability = abilityFor(primary, cost, stats.hp, summary.id);
   return {
     id: String(summary.id),
     name: displayName(summary.name),
     primaryType: primary,
     cost,
-    power: powerFromAttack(stats.attack, stats['special-attack']),
+    power: POWER_OVERRIDES[summary.id] ?? powerFromAttack(stats.attack, stats['special-attack']),
     influencePattern: patternFor(primary, cost, summary.id),
     ...(ability === undefined ? {} : { ability }),
     imageUrl: officialArtworkUrl(summary.id),
@@ -270,9 +346,9 @@ export const DECK_SIZE = 15;
 
 /**
  * Peso de Porygon al armar un mazo (1 = como cualquier otra carta de su coste). Con 151 cartas bastaba un 3 para que saliera en uno de cada cuatro mazos;
- * con 386 hay muchas más cartas de coste 2 entre las que repartir y hace falta un 8 para mantener esa misma presencia (~24 % de los mazos, ~8 % de las manos iniciales).
+ * con 493 hay muchas más cartas de coste 2 entre las que repartir y hace falta un 10 para mantener esa misma presencia (~24 % de los mazos, ~8 % de las manos iniciales).
  */
-export const PORYGON_WEIGHT = 8;
+export const PORYGON_WEIGHT = 10;
 
 /**
  * Peso de cada carta al armar un mazo (por número de Pokédex; las que no figuran pesan 1). Un peso de N hace que una carta salga

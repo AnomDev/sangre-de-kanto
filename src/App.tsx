@@ -1,6 +1,7 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DuelScreen } from './components/DuelScreen.tsx';
 import { InviteToast } from './components/InviteToast.tsx';
+import { ReplyToast } from './components/ReplyToast.tsx';
 import { MainMenu } from './components/MainMenu.tsx';
 import { Splash } from './components/Splash.tsx';
 import { createMatch } from './game/gameEngine.ts';
@@ -8,6 +9,7 @@ import { DECK_COMPOSITION, buildPokemonDeck } from './game/pokemonCards.ts';
 import { aiMistakeRate, aiPool } from './game/drops.ts';
 import type { OwnedCounts } from './game/drops.ts';
 import type { PlayerStats } from './game/stats.ts';
+import { isTestAccount } from './game/collection.ts';
 import type { ClaimRequest, Reward } from './game/collection.ts';
 import { embeddedPokedex } from './game/embeddedPokedex.ts';
 import { setEvolutionCatalog } from './game/evolution.ts';
@@ -37,6 +39,9 @@ const Shop = lazy(() => import('./components/Shop.tsx').then((module) => ({ defa
 const Ranking = lazy(() => import('./components/Ranking.tsx').then((module) => ({ default: module.Ranking })));
 const Friends = lazy(() => import('./components/Friends.tsx').then((module) => ({ default: module.Friends })));
 const OnlineGame = lazy(() => import('./online/OnlineGame.tsx').then((module) => ({ default: module.OnlineGame })));
+
+/** Cuánto tiempo se esconde una invitación a la que se ha respondido «Espera». */
+const INVITE_SNOOZE_MS = 60_000;
 
 function ScreenLoading() {
   return (
@@ -233,6 +238,10 @@ function Game({ collection, policyBlocked, uid, email, accountsAvailable, startS
   const [menuNotice, setMenuNotice] = useState<string | null>(null);
   const canChooseName = uid !== null && profile.status === 'ready' && profile.name === null;
   const { status: profileStatus, name: profileName, error: profileError } = profile;
+  const { grantAll } = coll;
+  useEffect(() => {
+    if (uid !== null && collStatus === 'ready' && isTestAccount(profileName)) grantAll();
+  }, [uid, collStatus, profileName, owned, grantAll]);
   const awaitingName = screen === 'online' && uid !== null && profileName === null;
   useEffect(() => {
     if (!awaitingName) return;
@@ -279,10 +288,29 @@ function Game({ collection, policyBlocked, uid, email, accountsAvailable, startS
   const acceptInvite = (invite: InviteView): void => {
     friends.dismissInvite(invite.uid);
     setJoinCode(invite.code);
+    if (screen === 'online') setRound((value) => value + 1);
     setScreen('online');
   };
-  const pendingInvite = friends.invites[0];
-  const toast = pendingInvite === undefined || coll.status !== 'ready' || building ? null : <InviteToast invite={pendingInvite} more={friends.invites.length - 1} onAccept={() => acceptInvite(pendingInvite)} onDecline={() => friends.dismissInvite(pendingInvite.uid)} />;
+  const [snoozed, setSnoozed] = useState<ReadonlySet<string>>(() => new Set());
+  const waitInvite = (invite: InviteView): void => {
+    const key = `${invite.uid}:${invite.code}`;
+    friends.replyWait(invite.uid);
+    setSnoozed((previous) => new Set(previous).add(key));
+    window.setTimeout(
+      () =>
+        setSnoozed((previous) => {
+          const next = new Set(previous);
+          next.delete(key);
+          return next;
+        }),
+      INVITE_SNOOZE_MS,
+    );
+  };
+  const pendingInvite = friends.invites.find((invite) => !snoozed.has(`${invite.uid}:${invite.code}`));
+  const leavesGame = screen === 'ai' || screen === 'online';
+  const toast = pendingInvite === undefined || coll.status !== 'ready' || building ? null : <InviteToast invite={pendingInvite} more={friends.invites.length - 1} leavesGame={leavesGame} onAccept={() => acceptInvite(pendingInvite)} onDecline={() => friends.dismissInvite(pendingInvite.uid)} onWait={() => waitInvite(pendingInvite)} />;
+  const pendingReply = friends.replies[0];
+  const replyToast = pendingReply === undefined || coll.status !== 'ready' ? null : <ReplyToast reply={pendingReply} onClose={() => friends.dismissReply(pendingReply.uid)} />;
   const friendsAlerts = friends.requests.length + friends.invites.length;
 
   if (coll.status === 'loading' || awaitingName) {
@@ -323,6 +351,7 @@ function Game({ collection, policyBlocked, uid, email, accountsAvailable, startS
           <Shop collection={collection} owned={coll.state.owned} deck={myDeck} onTrade={coll.trade} onClose={toMenu} />
         </Suspense>
         {toast}
+        {replyToast}
       </>
     );
   }
@@ -334,24 +363,38 @@ function Game({ collection, policyBlocked, uid, email, accountsAvailable, startS
         </Suspense>
         {nameDialog}
         {toast}
+        {replyToast}
       </>
     );
   }
   if (screen === 'friends' && collection !== null) {
     return (
-      <Suspense fallback={<ScreenLoading />}>
-        <Friends friends={friends} onClose={toMenu} onAcceptInvite={acceptInvite} total={collection.length} />
-      </Suspense>
+      <>
+        <Suspense fallback={<ScreenLoading />}>
+          <Friends friends={friends} onClose={toMenu} onAcceptInvite={acceptInvite} total={collection.length} />
+        </Suspense>
+        {replyToast}
+      </>
     );
   }
   if (screen === 'ai') {
-    return <Duel key={round} collection={collection} playerCards={coll.cards} distinct={coll.distinct} claim={coll.claim} policyBlocked={policyBlocked} myDeck={myDeck} onOpenDeckBuilder={openDeckBuilder} onExit={toMenu} />;
+    return (
+      <>
+        <Duel key={round} collection={collection} playerCards={coll.cards} distinct={coll.distinct} claim={coll.claim} policyBlocked={policyBlocked} myDeck={myDeck} onOpenDeckBuilder={openDeckBuilder} onExit={toMenu} />
+        {toast}
+        {replyToast}
+      </>
+    );
   }
   if (screen === 'online' && collection !== null) {
     return (
-      <Suspense fallback={<ScreenLoading />}>
-        <OnlineGame key={round} collection={coll.cards} catalog={collection} owned={coll.state.owned} debts={coll.state.owes ?? []} bets={coll} myDeck={myDeck} ensureSynced={coll.flush} claim={coll.claim} policyBlocked={policyBlocked} onOpenDeckBuilder={() => setBuilding(true)} accountName={profile.name} friends={friends.friends} onInviteFriend={friends.invite} onCancelInvites={friends.cancelInvites} autoJoinCode={joinCode} onAutoJoinHandled={() => setJoinCode(null)} onExit={toMenu} />
-      </Suspense>
+      <>
+        <Suspense fallback={<ScreenLoading />}>
+          <OnlineGame key={round} collection={coll.cards} catalog={collection} owned={coll.state.owned} debts={coll.state.owes ?? []} bets={coll} myDeck={myDeck} ensureSynced={coll.flush} claim={coll.claim} policyBlocked={policyBlocked} onOpenDeckBuilder={() => setBuilding(true)} accountName={profile.name} friends={friends.friends} onInviteFriend={friends.invite} onCancelInvites={friends.cancelInvites} autoJoinCode={joinCode} onAutoJoinHandled={() => setJoinCode(null)} onExit={toMenu} />
+        </Suspense>
+        {toast}
+        {replyToast}
+      </>
     );
   }
   return (
@@ -379,6 +422,7 @@ function Game({ collection, policyBlocked, uid, email, accountsAvailable, startS
       />
       {nameDialog}
       {toast}
+      {replyToast}
     </>
   );
 }

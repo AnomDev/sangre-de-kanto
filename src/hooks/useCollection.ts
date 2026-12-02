@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { browserStorage, claimReward, distinctOwned, loadCollection, ownedCards, saveCollection, trackProgress } from '../game/collection.ts';
+import { browserStorage, claimReward, distinctOwned, loadCollection, ownedCards, saveCollection, trackProgress, withAllCards } from '../game/collection.ts';
 import type { ClaimRequest, CollectionState, Reward } from '../game/collection.ts';
 import { scopedStorage } from '../game/cloudCollection.ts';
 import { CloudSync } from '../game/cloudSync.ts';
@@ -37,6 +37,8 @@ export interface CollectionApi {
   claim(request: ClaimRequest): Reward | null;
   /** Hace un cambio en la tienda y lo guarda. Devuelve el resultado, con el motivo si no se pudo. */
   trade(request: TradeRequest): TradeResult;
+  /** Solo para la cuenta de pruebas: pone todas las cartas de la Pokédex con el máximo de copias y lo guarda. No hace nada si ya las tiene. */
+  grantAll(): void;
   /** Anota que has entrado en una sala con apuesta: si pierdes y no estás cuando el ganador elija, la deuda se cobra la próxima vez que abras el multijugador. */
   registerOwe(code: string): void;
   /** Olvida las deudas de esas salas (las ganaste, empataste, desaparecieron o caducaron). */
@@ -138,6 +140,10 @@ export function useCollection(catalog: readonly Card[] | null, uid: string | nul
     [catalog, commit],
   );
 
+  const grantAll = useCallback((): void => {
+    if (catalog !== null) commit(withAllCards(latest.current, catalog));
+  }, [catalog, commit]);
+
   const registerDebt = useCallback((code: string): void => commit(registerOwe(latest.current, code, Date.now())), [commit]);
   const clearDebt = useCallback((codes: readonly string[]): void => commit(clearOwes(latest.current, codes)), [commit]);
   const settleLoss = useCallback(
@@ -166,5 +172,5 @@ export function useCollection(catalog: readonly Card[] | null, uid: string | nul
   );
 
   const owned = useMemo(() => ownedCards(cards, state), [cards, state]);
-  return { state, status, sync, notice, dismissNotice, flush, setDeck, cards: owned, distinct: distinctOwned(state), claim, trade, registerOwe: registerDebt, clearOwe: clearDebt, settleLoss, settleWin, expiredDebts };
+  return { state, status, sync, notice, dismissNotice, flush, setDeck, cards: owned, distinct: distinctOwned(state), claim, trade, grantAll, registerOwe: registerDebt, clearOwe: clearDebt, settleLoss, settleWin, expiredDebts };
 }

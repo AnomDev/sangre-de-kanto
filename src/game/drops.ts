@@ -2,7 +2,7 @@ import type { Card } from './types.ts';
 
 /*
  * TABLA DE DROPS. Todo lo que se puede ajustar del sistema de premios está en este objeto: sube o baja los números y listo.
- * Cada victoria da una carta de las 386 (Kanto, Johto y Hoenn, todas desde el primer día). Primero se elige el COSTE con `costWeights` y después una carta de ese coste, con más o menos
+ * Cada victoria da una carta de las 493 (Kanto, Johto, Hoenn y Sinnoh, todas desde el primer día). Primero se elige el COSTE con `costWeights` y después una carta de ese coste, con más o menos
  * suerte según `cardMultipliers` y `unownedMultiplier`.
  *
  * Ojo: el coste NO es la rareza. Hay cartas de coste 3 flojas (Blastoise, poder 4) y de coste 1 buenas (Abra, poder 5); por eso cada carta
@@ -50,6 +50,27 @@ export const DROP_CONFIG = {
     '384': 0.1,
     '385': 0.15,
     '386': 0.1,
+    // Sinnoh: el trío de los lagos como los perros legendarios, Dialga y Palkia como los tres grandes de Hoenn, Arceus como Mewtwo, Heatran y Cresselia como Latias y Latios,
+    // los singulares (Manaphy, Darkrai, Shaymin) como Mew y Celebi, y las líneas de Gible y Cranidos (coste 1 con poder 6) y Porygon-Z, que salen menos.
+    '408': 0.6,
+    '409': 0.4,
+    '443': 0.6,
+    '445': 0.4,
+    '474': 0.6,
+    '480': 0.3,
+    '481': 0.3,
+    '482': 0.3,
+    '483': 0.1,
+    '484': 0.1,
+    '485': 0.25,
+    '486': 0.15,
+    '487': 0.15,
+    '488': 0.25,
+    '489': 0.4,
+    '490': 0.15,
+    '491': 0.15,
+    '492': 0.15,
+    '493': 0.1,
   } as Readonly<Record<string, number>>,
   /** Las cartas que aún no tienes salen esta cantidad de veces más a menudo, para que la colección avance (1 = sin ayuda). */
   unownedMultiplier: 1.5,

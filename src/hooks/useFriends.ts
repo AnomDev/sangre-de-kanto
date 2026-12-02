@@ -2,8 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Bet } from '../game/bets.ts';
 import { isPermissionDenied } from '../game/cloudSync.ts';
 import { ONLINE_TIMEOUT_MS, withTimeout } from '../online/connection.ts';
-import { parseInvites, parsePresence, parseUidSet } from '../online/friendsModel.ts';
-import type { Presence, RawInvite } from '../online/friendsModel.ts';
+import { parseInvites, parsePresence, parseReplies, parseUidSet } from '../online/friendsModel.ts';
+import type { Presence, RawInvite, RawReply } from '../online/friendsModel.ts';
 import { lazyFriends } from '../online/lazyFriends.ts';
 import type { FriendsBackend } from '../online/lazyFriends.ts';
 import { prepareLazy } from '../online/lazyCloud.ts';
@@ -27,6 +27,11 @@ export interface InviteView extends FriendView {
   readonly at: number;
 }
 
+/** Un amigo al que has invitado te contesta que espere. */
+export interface ReplyView extends FriendView {
+  readonly at: number;
+}
+
 export type FriendAction = { readonly ok: true; readonly message?: string } | { readonly ok: false; readonly message: string };
 
 export interface FriendsApi {
@@ -37,6 +42,8 @@ export interface FriendsApi {
   readonly requests: readonly FriendView[];
   /** Invitaciones a una partida de tus amigos, vigentes. La más nueva, primero. */
   readonly invites: readonly InviteView[];
+  /** Respuestas «espera» de los amigos a los que has invitado, vigentes. La más nueva, primero. */
+  readonly replies: readonly ReplyView[];
   /** Pide la amistad a un entrenador por su nombre (si él ya te la había pedido, os hace amigos). */
   sendRequest(name: string): Promise<FriendAction>;
   accept(uid: string): Promise<FriendAction>;
@@ -48,6 +55,10 @@ export interface FriendsApi {
   cancelInvites(): void;
   /** Rechaza (borra) una invitación recibida. */
   dismissInvite(uid: string): void;
+  /** Le dice al amigo que te invitó que espere (le llega un aviso dentro del juego). La invitación sigue vigente. */
+  replyWait(uid: string): void;
+  /** Da por vista la respuesta de un amigo. */
+  dismissReply(uid: string): void;
 }
 
 const NO_NAMES: Readonly<Record<string, string>> = {};
@@ -70,6 +81,7 @@ export function useFriends(uid: string | null, enabled: boolean, backend: Friend
   const [friendUids, setFriendUids] = useState<readonly string[]>([]);
   const [requestUids, setRequestUids] = useState<readonly string[]>([]);
   const [rawInvites, setRawInvites] = useState<unknown>(null);
+  const [rawReplies, setRawReplies] = useState<unknown>(null);
   const [names, setNames] = useState<Readonly<Record<string, string>>>(NO_NAMES);
   const [presences, setPresences] = useState<Readonly<Record<string, Presence | null>>>(NO_PRESENCES);
   const [now, setNow] = useState(() => Date.now());
@@ -87,6 +99,7 @@ export function useFriends(uid: string | null, enabled: boolean, backend: Friend
     setFriendUids([]);
     setRequestUids([]);
     setRawInvites(null);
+    setRawReplies(null);
     setNames(NO_NAMES);
     setPresences(NO_PRESENCES);
     setError(null);
@@ -118,6 +131,7 @@ export function useFriends(uid: string | null, enabled: boolean, backend: Friend
           ),
           backend.watchRequests(me, (raw) => setRequestUids(parseUidSet(raw)), fail),
           backend.watchInvites(me, (raw) => { setRawInvites(raw); setNow(Date.now()); }, fail),
+          backend.watchReplies(me, (raw) => { setRawReplies(raw); setNow(Date.now()); }, () => undefined),
           backend.publishPresence(me),
         );
       })
@@ -129,14 +143,15 @@ export function useFriends(uid: string | null, enabled: boolean, backend: Friend
   }, [uid, active, backend]);
 
   const invites: readonly RawInvite[] = useMemo(() => parseInvites(rawInvites, now, friendSet), [rawInvites, now, friendSet]);
-  const hasInvites = invites.length > 0;
+  const replies: readonly RawReply[] = useMemo(() => parseReplies(rawReplies, now, friendSet), [rawReplies, now, friendSet]);
+  const hasInvites = invites.length > 0 || replies.length > 0;
   useEffect(() => {
     if (!hasInvites) return undefined;
     const timer = window.setInterval(() => setNow(Date.now()), CLOCK_MS);
     return () => window.clearInterval(timer);
   }, [hasInvites]);
 
-  const inviterUids = useMemo(() => invites.map((invite) => invite.fromUid), [invites]);
+  const inviterUids = useMemo(() => [...invites.map((invite) => invite.fromUid), ...replies.map((reply) => reply.fromUid)], [invites, replies]);
   useEffect(() => {
     for (const other of [...friendUids, ...requestUids, ...inviterUids]) {
       if (asked.current.has(other)) continue;
@@ -167,6 +182,7 @@ export function useFriends(uid: string | null, enabled: boolean, backend: Friend
   const friends = useMemo(() => friendUids.map((other): FriendView => ({ uid: other, name: nameOf(other), presence: presences[other] ?? null })), [friendUids, nameOf, presences]);
   const requests = useMemo(() => requestUids.map((other): FriendView => ({ uid: other, name: nameOf(other) })), [requestUids, nameOf]);
   const inviteViews = useMemo(() => invites.map((invite): InviteView => ({ uid: invite.fromUid, name: nameOf(invite.fromUid), code: invite.code, bet: invite.bet, at: invite.at })), [invites, nameOf]);
+  const replyViews = useMemo(() => replies.map((reply): ReplyView => ({ uid: reply.fromUid, name: nameOf(reply.fromUid), at: reply.at })), [replies, nameOf]);
 
   const run = useCallback(
     async (job: (me: string) => Promise<FriendAction>): Promise<FriendAction> => {
@@ -229,5 +245,15 @@ export function useFriends(uid: string | null, enabled: boolean, backend: Friend
     backend.removeInvite(uid, from).catch(() => undefined);
   }, [uid, backend]);
 
-  return { status, error, friends, requests, invites: inviteViews, sendRequest, accept, decline, remove, invite, cancelInvites, dismissInvite };
+  const replyWait = useCallback((to: string): void => {
+    if (uid === null) return;
+    backend.sendWaitReply(uid, to).catch(() => undefined);
+  }, [uid, backend]);
+
+  const dismissReply = useCallback((from: string): void => {
+    if (uid === null) return;
+    backend.removeReply(uid, from).catch(() => undefined);
+  }, [uid, backend]);
+
+  return { status, error, friends, requests, invites: inviteViews, replies: replyViews, sendRequest, accept, decline, remove, invite, cancelInvites, dismissInvite, replyWait, dismissReply };
 }

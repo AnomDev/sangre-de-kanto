@@ -173,16 +173,18 @@ test('reclamar una partida la cuenta una sola vez y reclamarla de nuevo no cambi
   assert.equal(again.state.stats.wins, 1);
 });
 
-test('toda partida cuenta, gane, pierda o empate, y también la que no da carta por el límite diario online', () => {
+test('toda partida cuenta, gane, pierda o empate, y también las online, que no dan carta', () => {
   let state = initialCollection();
   const play = (key, outcome, mode = 'ai') => { state = claimReward(state, catalog, { key, mode, outcome, match: { mine: outcome === 'loss' ? 5 : 20, rival: outcome === 'win' ? 5 : 20, played: ['25'], evolutions: 0 } }, { rng: seededRng(3), today: '2026-03-12', now: T0 }).state; };
   play('l', 'loss');
   play('d', 'draw');
   play('w', 'win');
   assert.deepEqual([state.stats.wins, state.stats.losses, state.stats.draws], [1, 1, 1]);
+  const ownedBefore = JSON.stringify(state.owned);
   for (let i = 0; i < 4; i++) play('o' + i, 'win', 'online');
-  assert.equal(state.stats.onlineWins, 4, 'las cuatro victorias online cuentan aunque la cuarta ya no dé carta');
-  assert.equal(state.online.drops, 3, 'y el límite diario de premios sigue en 3');
+  assert.equal(state.stats.onlineWins, 4, 'las cuatro victorias online cuentan en las estadísticas');
+  assert.equal(JSON.stringify(state.owned), ownedBefore, 'pero ninguna da carta');
+  assert.equal(state.online.drops, 0, 'y no hay contador diario de premios online');
   assert.equal(totalGames(state.stats), 7);
 });
 

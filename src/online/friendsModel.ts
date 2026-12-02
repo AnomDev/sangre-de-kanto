@@ -27,6 +27,27 @@ export function parseUidSet(raw: unknown): string[] {
     .map(([uid]) => uid);
 }
 
+/** La respuesta «espera» de un amigo a tu invitación, tal y como llega de Firebase (el nombre se busca aparte, en su perfil). */
+export interface RawReply {
+  readonly fromUid: string;
+  /** Cuándo la envió (milisegundos). */
+  readonly at: number;
+}
+
+/** Las respuestas vigentes de `inviteReplies/{yo}`: ignora las mal formadas, las caducadas y las que no vienen de un amigo. Las más nuevas, primero. */
+export function parseReplies(raw: unknown, now: number, friendUids: ReadonlySet<string>): RawReply[] {
+  if (!isRecord(raw)) return [];
+  const replies: RawReply[] = [];
+  for (const [fromUid, value] of Object.entries(raw)) {
+    if (!UID_PATTERN.test(fromUid) || !friendUids.has(fromUid) || !isRecord(value)) continue;
+    const { kind, at } = value;
+    if (kind !== 'wait' || typeof at !== 'number' || !Number.isFinite(at)) continue;
+    if (now - at > INVITE_MAX_AGE_MS || at - now > INVITE_MAX_AGE_MS) continue;
+    replies.push({ fromUid, at });
+  }
+  return replies.sort((a, b) => b.at - a.at);
+}
+
 /** Si una cuenta tiene el juego abierto y cuándo fue la última vez que lo tuvo (milisegundos; null si no hay dato). */
 export interface Presence {
   readonly online: boolean;
