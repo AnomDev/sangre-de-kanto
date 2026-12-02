@@ -38,7 +38,7 @@
 | 🏆 **Ranking** | Elige tu nombre de entrenador (una sola vez, para siempre) y compite por las victorias. |
 | 🔊 **Sonido** | Efectos sintetizados y el grito de cada Pokémon, a un volumen bajo para que no tape nada. Se silencia con el botón del altavoz o con la tecla **M**. |
 | 📱 **Hecho para el móvil** | Táctil, rápido y con zonas seguras: arrastra las cartas con el dedo. |
-| 📦 **App Android (APK)** | Se empaqueta con Capacitor para instalarla en el móvil como una app más. Última versión: [`SangreDeKanto-0.9.apk`](releases/SangreDeKanto-0.9.apk). **Se actualiza sola** al abrirla ([cómo funciona](docs/ACTUALIZACIONES.md)). |
+| 📦 **App Android (APK)** | Se empaqueta con Capacitor para instalarla en el móvil como una app más. Última versión: [`SangreDeKanto-0.10.apk`](releases/SangreDeKanto-0.10.apk) (la APK es solo el instalador: el juego **se actualiza solo** al abrirlo con internet, [cómo funciona](docs/ACTUALIZACIONES.md)). |
 
 <br>
 
