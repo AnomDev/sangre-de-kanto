@@ -23,7 +23,7 @@ test('autoComplete arma siempre un mazo válido con cualquier colección que lo 
   for (let index = 0; index < 300; index++) {
     const owned = randomOwned(rng, Math.floor(rng() * 200));
     assert.ok(canFieldDeck(owned, catalog));
-    const deck = autoComplete([], catalog, rng, owned);
+    const deck = autoComplete([], catalog, owned);
     assert.equal(deck.length, DECK_SIZE, `colección ${index}`);
     assert.deepEqual(validateDeck(deck, catalog, owned), [], `colección ${index}`);
     for (const id of new Set(deck)) assert.ok(copiesOf(deck, id) <= Math.min(MAX_COPIES, owned[id] ?? 0), `copias de ${id}`);
@@ -35,11 +35,41 @@ test('autoComplete respeta lo que ya hay y no repite si hay alternativas', () =>
   const rng = seededRng(62);
   const owned = randomOwned(rng, 150);
   const start = ['25', '25', '4'].filter((id) => (owned[id] ?? 0) > 0);
-  const deck = autoComplete(start, catalog, rng, owned);
+  const deck = autoComplete(start, catalog, owned);
   for (const id of start) assert.ok(copiesOf(deck, id) >= copiesOf(start, id));
   assert.equal(deck.length, DECK_SIZE);
   const distinct = new Set(deck).size;
   assert.ok(distinct >= 11, `solo ${distinct} cartas distintas con una colección grande`);
+});
+
+test('autoComplete es determinista, rellena cualquier cantidad de huecos (de 1 a 15, quitando cartas al azar) y prefiere cartas fuertes sin romper el mazo (200 colecciones)', () => {
+  const rng = seededRng(63);
+  for (let index = 0; index < 200; index++) {
+    const owned = randomOwned(rng, Math.floor(rng() * 250));
+    const full = autoComplete([], catalog, owned);
+    assert.deepEqual(autoComplete([], catalog, owned), full, 'mismo resultado con los mismos datos');
+    assert.deepEqual(validateDeck(full, catalog, owned), [], `colección ${index}`);
+    for (let missing = 1; missing <= DECK_SIZE; missing++) {
+      const keep = [...full];
+      for (let removed = 0; removed < missing; removed++) keep.splice(Math.floor(rng() * keep.length), 1);
+      const partial = keep;
+      const filled = autoComplete(partial, catalog, owned);
+      assert.equal(filled.length, DECK_SIZE);
+      assert.deepEqual(validateDeck(filled, catalog, owned), [], `colección ${index}, faltan ${missing}`);
+      for (const id of partial) assert.ok(copiesOf(filled, id) >= copiesOf(partial, id));
+    }
+    assert.deepEqual(autoComplete(full, catalog, owned), full, 'un mazo completo no cambia');
+  }
+});
+
+test('autoComplete puede repetir cartas si compensa y no mete más de un handicap legendario', () => {
+  const rich = Object.fromEntries(catalog.map((card) => [card.id, 5]));
+  const deck = autoComplete([], catalog, rich);
+  assert.deepEqual(validateDeck(deck, catalog, rich), []);
+  const risky = deck.filter((id) => ['BACKLASH', 'CLEAR_SKY', 'PHOENIX_PACT', 'RESET'].includes(catalog.find((card) => card.id === id)!.ability?.type ?? ''));
+  assert.ok(risky.length <= 1, `demasiados handicaps: ${risky.join(',')}`);
+  const avg = (ids: readonly string[]): number => ids.reduce((sum, id) => sum + catalog.find((card) => card.id === id)!.power, 0) / ids.length;
+  assert.ok(avg(deck) > avg(catalog.map((card) => card.id)), 'el mazo sugerido supera la media de la Pokédex en poder');
 });
 
 test('canAdd explica cada bloqueo con su motivo', () => {
@@ -57,7 +87,7 @@ test('canAdd explica cada bloqueo con su motivo', () => {
   const nextCost1 = catalog.find((card) => card.cost === 1 && !cost1.includes(card.id))!;
   const full = canAdd(cost1, nextCost1, catalog);
   assert.ok(!full.ok && full.reason === 'COST_FULL');
-  const deck = autoComplete([], catalog, seededRng(1));
+  const deck = autoComplete([], catalog);
   const extra = canAdd(deck, catalog.find((card) => !deck.includes(card.id))!, catalog);
   assert.ok(!extra.ok && (extra.reason === 'DECK_FULL' || extra.reason === 'COST_FULL'));
   for (const result of [twice, unowned, stranger, full, extra]) if (!result.ok) assert.ok(result.message.length > 8 && !/\{\w+\}/.test(result.message));
@@ -78,7 +108,7 @@ test('validateDeck encuentra todos los problemas de un mazo roto', () => {
   assert.ok(validateDeck([], catalog).length > 0);
   assert.ok(validateDeck(['25', '25', '25'], catalog).length > 0);
   assert.ok(validateDeck(['9999'], catalog).length > 0);
-  const good = autoComplete([], catalog, seededRng(2));
+  const good = autoComplete([], catalog);
   assert.equal(isDeckComplete(good, catalog), true);
   assert.equal(isDeckComplete(good.slice(1), catalog), false);
   assert.equal(isDeckComplete([...good, '25'], catalog), false);
@@ -87,7 +117,7 @@ test('validateDeck encuentra todos los problemas de un mazo roto', () => {
 test('materializeDeck da 15 cartas con ids únicos y la segunda copia lleva #2', () => {
   const rng = seededRng(63);
   for (let index = 0; index < 100; index++) {
-    const selection = autoComplete([], catalog, rng, randomOwned(rng, 20));
+    const selection = autoComplete([], catalog, randomOwned(rng, 20));
     const cards = materializeDeck(selection, catalog);
     assert.equal(cards.length, DECK_SIZE);
     assert.equal(new Set(cards.map((card) => card.id)).size, DECK_SIZE, 'ids repetidos');
@@ -100,7 +130,7 @@ test('materializeDeck da 15 cartas con ids únicos y la segunda copia lleva #2',
 
 test('el mazo guardado: se guarda válido, se recupera igual y se descarta si deja de serlo', () => {
   const storage = memory();
-  const deck = autoComplete([], catalog, seededRng(5));
+  const deck = autoComplete([], catalog);
   assert.equal(saveDeck(deck, catalog, storage), true);
   assert.deepEqual(loadSavedDeck(catalog, storage), deck);
   assert.equal(saveDeck(deck.slice(1), catalog, storage), false, 'no guarda un mazo incompleto');
@@ -123,7 +153,7 @@ test('mazo guardado corrupto, de otra versión o con almacenamiento roto: se ign
   }
   const broken: DeckStorage = { getItem: () => { throw new Error('x'); }, setItem: () => { throw new Error('x'); }, removeItem: () => { throw new Error('x'); } };
   assert.equal(loadSavedDeck(catalog, broken), null);
-  assert.equal(saveDeck(autoComplete([], catalog, seededRng(1)), catalog, broken), false);
+  assert.equal(saveDeck(autoComplete([], catalog), catalog, broken), false);
   assert.doesNotThrow(() => clearSavedDeck(broken));
 });
 

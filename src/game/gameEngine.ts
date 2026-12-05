@@ -21,7 +21,7 @@ import type {
 import { CARD_LIBRARY, validateCard } from './cards.ts';
 import { shuffle } from './deck.ts';
 import { typeBreakdown } from './elements.ts';
-import { canEvolveOnto, evolutionOptions, evolveCard, isEvolutionOf } from './evolution.ts';
+import { allowedEvolutions, canEvolveOnto, evolutionOptions, evolveCard, isEvolutionOf } from './evolution.ts';
 import { pokedexId } from './pokemonCards.ts';
 import { t } from '../i18n/index.ts';
 
@@ -31,9 +31,10 @@ export const ERROR_MESSAGES: Readonly<Record<EngineErrorCode, string>> = {
   get OUT_OF_BOUNDS() { return t('La casilla está fuera del tablero.'); },
   get CELL_OCCUPIED() { return t('Esa casilla ya tiene una carta. Solo puedes jugar encima una copia del mismo Pokémon, si es tuya y puede evolucionar.'); },
   get NOT_OWNER() { return t('Solo puedes jugar en casillas que controlas.'); },
-  get NOT_ENOUGH_PAWNS() { return t('La casilla no tiene peones suficientes para el coste de la carta.'); },
-  get INVALID_COPY() { return t('Ditto solo puede transformarse en una carta que esté en el tablero.'); },
+  get NOT_ENOUGH_PAWNS() { return t('La casilla no tiene Pokéballs suficientes para el coste de la carta.'); },
+  get INVALID_COPY() { return t('Ditto solo puede transformarse en una carta de su misma fila.'); },
   get INVALID_EVOLUTION() { return t('Ese Pokémon no puede evolucionar a esa forma.'); },
+  get EVOLUTION_BLOCKED() { return t('No puede evolucionar: falta una carta del tipo de su evolución en su fila.'); },
 };
 
 export function otherPlayer(player: PlayerId): PlayerId {
@@ -302,7 +303,7 @@ interface Simulation {
 function simulatePlay(board: Board, card: Card, row: number, col: number, player: PlayerId, copy?: Position, into?: string): Simulation {
   const existing = board[row][col];
   if (existing.card !== null) {
-    const evolved = evolveCard({ id: card.id, power: existing.card.power }, into) as Card;
+    const evolved = evolveCard({ id: card.id, power: existing.card.power }, into ?? allowedEvolutions(card, board, row, col)[0]?.id) as Card;
     const swapped = board.map((cells, r) => (r === row ? cells.map((cell, c): Cell => (c === col ? { owner: player, pawns: 0, card: evolved, ...(existing.bonus === undefined ? {} : { bonus: existing.bonus }) } : cell)) : cells));
     const spread = resolveInfluence(swapped, evolved, row, col, player);
     const skill = applyAbility(spread.board, evolved, row, col, player);
@@ -335,10 +336,10 @@ function transformInto(ditto: Card, target: Card): Card {
   };
 }
 
-/** Casillas con una carta (propia o rival) en las que Ditto puede transformarse. */
-export function getCopyTargets(board: Board): Position[] {
+/** Casillas con una carta (propia o rival) de la fila `row` en las que Ditto puede transformarse: solo la fila donde se coloca. */
+export function getCopyTargets(board: Board, row: number): Position[] {
   const targets: Position[] = [];
-  board.forEach((cells, row) => cells.forEach((cell, col) => { if (cell.card !== null) targets.push({ row, col }); }));
+  (board[row] ?? []).forEach((cell, col) => { if (cell.card !== null) targets.push({ row, col }); });
   return targets;
 }
 
@@ -358,12 +359,15 @@ export function getPlacementError(state: GameState, cardId: string, row: number,
   const cell = state.board[row][col];
   if (cell.card !== null) {
     if (cell.owner !== state.current || !canEvolveOnto(cell.card, card)) return 'CELL_OCCUPIED';
-    return into === undefined || isEvolutionOf(card, into) ? null : 'INVALID_EVOLUTION';
+    const forms = allowedEvolutions(card, state.board, row, col);
+    if (forms.length === 0) return 'EVOLUTION_BLOCKED';
+    if (into === undefined || forms.some((form) => form.id === into)) return null;
+    return isEvolutionOf(card, into) ? 'EVOLUTION_BLOCKED' : 'INVALID_EVOLUTION';
   }
   if (into !== undefined) return 'INVALID_EVOLUTION';
   if (cell.owner !== state.current) return 'NOT_OWNER';
   if (cell.pawns < card.cost) return 'NOT_ENOUGH_PAWNS';
-  if (copy !== undefined && (!canTransform(card) || !isInBounds(copy.row, copy.col) || state.board[copy.row][copy.col].card === null)) return 'INVALID_COPY';
+  if (copy !== undefined && (!canTransform(card) || copy.row !== row || !isInBounds(copy.row, copy.col) || state.board[copy.row][copy.col].card === null)) return 'INVALID_COPY';
   return null;
 }
 
@@ -376,13 +380,13 @@ export function getLegalMoves(state: GameState): Move[] {
         if (getPlacementError(state, card.id, row, col) !== null) continue;
         const onBoard = state.board[row][col].card;
         if (onBoard !== null) {
-          const forms = evolutionOptions(card);
-          if (forms.length > 1) for (const form of forms) moves.push({ cardId: card.id, row, col, into: form.id });
+          const options = evolutionOptions(card);
+          if (options.length > 1) for (const form of allowedEvolutions(card, state.board, row, col)) moves.push({ cardId: card.id, row, col, into: form.id });
           else moves.push({ cardId: card.id, row, col });
           continue;
         }
         moves.push({ cardId: card.id, row, col });
-        if (canTransform(card)) for (const copy of getCopyTargets(state.board)) moves.push({ cardId: card.id, row, col, copy });
+        if (canTransform(card)) for (const copy of getCopyTargets(state.board, row)) moves.push({ cardId: card.id, row, col, copy });
       }
     }
   }

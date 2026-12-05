@@ -218,3 +218,35 @@ test('SOBRE DIARIO: packAt solo cambia con la hora del servidor, pasadas 8 horas
   multi(account(NOW - H8), open, auth(ALICE)).forEach((verdict, index) => allowed(verdict, `abrir el sobre (ruta ${index})`));
   assert.ok(multi(account(NOW - H8 + 1), open, auth(ALICE)).some((verdict) => !verdict.ok), 'abrirlo antes de tiempo se rechaza');
 });
+
+test('SOBRE DIARIO (admin): solo la cuenta dueña del nombre «admin» se salta las 8 horas, y solo para su propio sobre', () => {
+  const H8 = 8 * 60 * 60 * 1000;
+  const account = (uid: string, packAt: number | undefined, names: Record<string, string>) =>
+    world({ names: { alice: ALICE, bobby: BOB, carlos: CARL, ...names }, users: { [uid]: { owned: { '25': 1 }, meta: '{}', at: NOW, ...(packAt === undefined ? {} : { packAt }) } } });
+  const path = (uid: string): string => `users/${uid}/packAt`;
+  const adminIsAlice = { admin: ALICE };
+
+  allowed(write(account(ALICE, NOW - 1000, adminIsAlice), path(ALICE), NOW, auth(ALICE)), 'el admin abre otro sobre un segundo después');
+  allowed(write(account(ALICE, NOW - 1, adminIsAlice), path(ALICE), NOW, auth(ALICE)), 'el admin abre otro sobre al instante');
+  allowed(write(account(ALICE, NOW - H8 + 1, adminIsAlice), path(ALICE), NOW, auth(ALICE)), 'el admin abre otro sobre sin esperar las 8 horas');
+  const open = { [`users/${ALICE}/owned`]: { '25': 2 }, [`users/${ALICE}/meta`]: '{}', [`users/${ALICE}/packAt`]: NOW, [`users/${ALICE}/at`]: NOW };
+  multi(account(ALICE, NOW - 1000, adminIsAlice), open, auth(ALICE)).forEach((verdict, index) => allowed(verdict, `el admin abre el sobre completo (ruta ${index})`));
+
+  denied(write(account(BOB, NOW - 1000, adminIsAlice), path(BOB), NOW, auth(BOB)), 'otra cuenta, aunque exista un admin');
+  denied(write(account(CARL, NOW - H8 + 1, adminIsAlice), path(CARL), NOW, auth(CARL)), 'otra cuenta a falta de un milisegundo');
+  denied(write(account(ALICE, NOW - 1000, {}), path(ALICE), NOW, auth(ALICE)), 'sin nadie que tenga reservado el nombre admin, nadie se salta la espera');
+  denied(write(account(ALICE, NOW - 1000, { admin: BOB }), path(ALICE), NOW, auth(ALICE)), 'el admin es otra cuenta: Alice no se lo salta');
+  denied(write(account(BOB, NOW - 1000, adminIsAlice), path(ALICE), NOW, auth(ALICE)), 'Alice (admin) no puede tocar la cuenta de Bob');
+  denied(write(account(BOB, NOW - 1000, adminIsAlice), path(BOB), NOW, auth(ALICE)), 'el admin tampoco abre el sobre de otro');
+  denied(write(account(ALICE, NOW - 1000, adminIsAlice), path(ALICE), NOW + 60000, auth(ALICE)), 'ni siquiera el admin puede poner una hora que no sea la del servidor');
+  denied(write(account(ALICE, NOW - 1000, adminIsAlice), path(ALICE), NOW - 500, auth(ALICE)), 'ni cambiarla a una hora pasada inventada');
+  denied(write(account(ALICE, NOW - 1000, adminIsAlice), path(ALICE), null, auth(ALICE)), 'ni borrar la hora del sobre');
+});
+
+test('NOMBRE «admin»: una vez reservado nadie más puede quedarse con él ni quitarle el nombre a su dueño', () => {
+  const taken = world({ names: { alice: ALICE, bobby: BOB, carlos: CARL, admin: ALICE } });
+  denied(write(taken, 'names/admin', BOB, auth(BOB)), 'robar el nombre admin');
+  denied(write(taken, 'names/admin', null, auth(ALICE)), 'soltar el nombre admin');
+  denied(write(taken, 'names/admin', CARL, auth(ALICE)), 'regalar el nombre admin');
+  denied(write(taken, `profiles/${BOB}`, profile('admin'), auth(BOB)), 'un perfil que se llame admin sin tener el nombre');
+});

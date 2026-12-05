@@ -15,3 +15,14 @@ capturas/
 Thumbs.db
 *.log
 .axet-code/
+
+# claves de firma de Android: NUNCA al repositorio. Quien las tenga puede publicar actualizaciones como si fuera esta app,
+# y si se pierden no se puede actualizar la app ya instalada. Guárdalas fuera (gestor de contraseñas y copia en otro disco).
+android/keystore.properties
+android/*.keystore
+android/*.jks
+*.keystore
+*.jks
+
+# APK sueltas en la raíz (las publicadas van en las releases de GitHub)
+/*.apk

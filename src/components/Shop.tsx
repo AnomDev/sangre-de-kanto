@@ -2,11 +2,13 @@ import { useCallback, useMemo, useState } from 'react';
 import { copiesOf } from '../game/deckbuilder.ts';
 import type { DeckSelection } from '../game/deckbuilder.ts';
 import { MAX_OWNED_COPIES } from '../game/collection.ts';
-import { TRADE_CONFIG, basketPrice, buyPrice, euros, sellClass, sellValue, suggestPayment, validateTrade } from '../game/trade.ts';
+import { TRADE_CONFIG, basketPrice, buyPrice, euros, offeredValue, sellClass, sellValue, suggestPayment, validateTrade } from '../game/trade.ts';
 import type { Basket, TradeRequest, TradeResult } from '../game/trade.ts';
 import type { Card } from '../game/types.ts';
 import { WIDE_LAYOUT_QUERY, useMediaQuery } from '../hooks/useMediaQuery.ts';
 import { CardTip } from './CardTip.tsx';
+import { AdvancedPanel, AdvancedToggle, FilterRow, NO_ADVANCED, advancedCount, matchesAdvanced, typeOptionsOf } from './CardFilters.tsx';
+import type { AdvancedFilters } from './CardFilters.tsx';
 import { CardImage, isLegendary, tierOf, typeColor, typeStyle } from './cardArt.tsx';
 import { TooltipLayer } from './TooltipLayer.tsx';
 import { t } from '../i18n/index.ts';
@@ -17,6 +19,8 @@ interface ShopProps {
   readonly collection: readonly Card[];
   /** Copias que tienes de cada carta (número de Pokédex -> copias). */
   readonly owned: Readonly<Record<string, number>>;
+  /** Dinero (euros) del monedero: se puede gastar para pagar parte o todo el precio. */
+  readonly coins?: number;
   /** Tu mazo guardado (si lo hay y es válido): sus cartas se avisan al darlas. */
   readonly deck: DeckSelection | null;
   /** Hace el cambio y lo guarda; devuelve el resultado, con el motivo si no se pudo. */
@@ -37,7 +41,7 @@ const LOSS_PERCENT = Math.round((1 - TRADE_CONFIG.sellRate) * 100);
 
 function Pawns({ cost }: { readonly cost: number }) {
   return (
-    <span className="flex gap-[0.12rem]" data-cost={cost} title={t('Coste: {cost} {v2}', { cost: cost, v2: cost === 1 ? t('peón') : t('peones') })} aria-hidden="true">
+    <span className="flex gap-[0.12rem]" data-cost={cost} title={t('Coste: {cost} {v2}', { cost: cost, v2: cost === 1 ? t('Pokéball') : t('Pokéballs') })} aria-hidden="true">
       {Array.from({ length: cost }, (_, index) => (
         <span key={index} className="h-2 w-2 rounded-full bg-gradient-to-b from-amber-100 to-amber-400 ring-1 ring-amber-200/70" />
       ))}
@@ -52,16 +56,24 @@ const TAGS: Readonly<Record<number, { readonly text: string; readonly tone: stri
 };
 
 /**
- * Tienda de trueque: eliges las cartas que quieres (cada una cuesta su valor en euros; puedes elegir varias y varias copias de la misma) y ofreces cartas tuyas,
- * que valen un {100 - pérdida} % de su valor. Así, si tu carta vale mucho más que la que buscas, aprovechas el resto comprando más cartas en el mismo cambio.
- * No hay dinero ni se puede ganar valor dando vueltas. No deja quedarte sin cartas suficientes para armar un mazo.
+ * El Rastro: eliges las cartas que quieres (cada una cuesta su valor en euros; puedes elegir varias y varias copias de la misma) y las pagas con cartas tuyas,
+ * que valen un {100 - pérdida} % de su valor, y/o con el dinero del monedero (1 € = 1 €). Así, si tu carta vale mucho más que la que buscas, aprovechas el resto comprando
+ * más cartas en el mismo cambio. No se puede ganar valor dando vueltas. No deja quedarte sin cartas suficientes para armar un mazo.
  */
-export function Shop({ collection, owned, deck, onTrade, onClose, initialBasket, initialTarget = null, initialPay = {} }: ShopProps) {
+export function Shop({ collection, owned, coins = 0, deck, onTrade, onClose, initialBasket, initialTarget = null, initialPay = {} }: ShopProps) {
   useBackHandler(true, onClose);
   const [basket, setBasket] = useState<Basket>(() => initialBasket ?? (initialTarget === null ? {} : { [initialTarget]: 1 }));
   const [pay, setPay] = useState<Readonly<Record<string, number>>>(initialPay);
   const [filter, setFilter] = useState<CostFilter>('all');
+  const [useMoney, setUseMoney] = useState(true);
   const [onlyMissing, setOnlyMissing] = useState(false);
+  const [advancedOpen, setAdvancedOpen] = useState(false);
+  const [advanced, setAdvanced] = useState<AdvancedFilters>(NO_ADVANCED);
+  /** El precio de la carta más cara de la tienda: tope por defecto del filtro de precio. */
+  const topPrice = useMemo(() => collection.reduce((top, card) => Math.max(top, buyPrice(card)), 0), [collection]);
+  const [priceMin, setPriceMin] = useState(0);
+  const [priceMax, setPriceMax] = useState<number | null>(null);
+  const upper = priceMax ?? topPrice;
   const [query, setQuery] = useState('');
   const [notice, setNotice] = useState<Notice>(null);
   /** En pantallas estrechas (móvil) el catálogo y la oferta no caben juntos: se ven de uno en uno con pestañas. */
@@ -77,17 +89,42 @@ export function Shop({ collection, owned, deck, onTrade, onClose, initialBasket,
   /** Las cartas que se compran, en el orden de la Pokédex, con sus copias. */
   const lines = useMemo(() => collection.filter((card) => (basket[card.id] ?? 0) > 0).map((card) => ({ card, count: basket[card.id] })), [collection, basket]);
   const copiesInBasket = lines.reduce((total, line) => total + line.count, 0);
-  const check = useMemo(() => (lines.length === 0 ? null : validateTrade(owned, collection, { buy: basket, pay })), [owned, collection, lines, basket, pay]);
   const price = basketPrice(basket, collection);
+  /** El dinero que se gasta: lo que las cartas ofrecidas no cubren (hasta lo que haya en el monedero), si se quiere usar. Nunca sobra un euro. */
+  const coinsUsed = useMoney ? Math.min(coins, Math.max(0, price - offeredValue(pay, collection))) : 0;
+  const check = useMemo(() => (lines.length === 0 ? null : validateTrade(owned, collection, { buy: basket, pay, coins: coinsUsed }, coins)), [owned, collection, lines, basket, pay, coinsUsed, coins]);
   const offered = check === null ? 0 : check.offered;
-  const surplus = check !== null && check.ok ? offered - price : 0;
+  const surplus = check !== null && check.ok ? offered + coinsUsed - price : 0;
   const mine = useMemo(() => collection.filter((card) => (owned[card.id] ?? 0) > 0).length, [collection, owned]);
   const missing = useMemo(() => collection.filter((card) => (owned[card.id] ?? 0) === 0).length, [collection, owned]);
 
+  const typeOptions = useMemo(() => typeOptionsOf(collection), [collection]);
+  const priceActive = priceMin > 0 || upper < topPrice;
+  const advancedActive = advancedCount(advanced) + (priceActive ? 1 : 0);
+  const clearAdvanced = (): void => {
+    setAdvanced(NO_ADVANCED);
+    setPriceMin(0);
+    setPriceMax(null);
+  };
+  const readPrice = (raw: string, fallback: number): number => {
+    if (raw.trim() === '') return fallback;
+    const value = Math.round(Number(raw));
+    return Number.isFinite(value) ? Math.min(topPrice, Math.max(0, value)) : fallback;
+  };
+
   const shown = useMemo(() => {
     const text = query.trim().toLowerCase();
-    return collection.filter((card) => (!onlyMissing || (owned[card.id] ?? 0) === 0) && (filter === 'all' || card.cost === Number(filter)) && (text === '' || card.name.toLowerCase().includes(text) || card.id === text || (card.primaryType !== undefined && typeStyle(card.primaryType).label.toLowerCase().includes(text))));
-  }, [collection, owned, onlyMissing, filter, query]);
+    const low = Math.min(priceMin, upper);
+    const high = Math.max(priceMin, upper);
+    return collection.filter((card) => {
+      if (onlyMissing && (owned[card.id] ?? 0) > 0) return false;
+      if (filter !== 'all' && card.cost !== Number(filter)) return false;
+      if (!matchesAdvanced(card, advanced)) return false;
+      const price = buyPrice(card);
+      if (price < low || price > high) return false;
+      return text === '' || card.name.toLowerCase().includes(text) || card.id === text || (card.primaryType !== undefined && typeStyle(card.primaryType).label.toLowerCase().includes(text));
+    });
+  }, [collection, owned, onlyMissing, filter, query, advanced, priceMin, upper]);
 
   const offerable = useMemo(() => {
     const rows = collection.filter((card) => (basket[card.id] ?? 0) === 0 && (owned[card.id] ?? 0) > 0);
@@ -127,9 +164,9 @@ export function Shop({ collection, owned, deck, onTrade, onClose, initialBasket,
   };
   const suggest = (): void => {
     if (lines.length === 0) return;
-    const proposal = suggestPayment(owned, collection, basket, reserved);
+    const proposal = suggestPayment(owned, collection, basket, reserved, useMoney ? Math.min(coins, price) : 0);
     if (proposal === null) {
-      setNotice({ tone: 'error', text: t('Con tus cartas no llegas a {v1} sin quedarte sin mazo. Consigue más cartas ganando partidas o compra menos cartas.', { v1: euros(price) }) });
+      setNotice({ tone: 'error', text: t('Con tus cartas no llegas a {v1} sin quedarte sin mazo. Consigue más cartas ganando partidas o compra menos cartas.', { v1: euros(price - (useMoney ? Math.min(coins, price) : 0)) }) });
       return;
     }
     setNotice(null);
@@ -137,10 +174,15 @@ export function Shop({ collection, owned, deck, onTrade, onClose, initialBasket,
   };
   const confirm = (): void => {
     if (lines.length === 0) return;
-    const result = onTrade({ buy: basket, pay });
+    const result = onTrade({ buy: basket, pay, ...(coinsUsed > 0 ? { coins: coinsUsed } : {}) });
     if (result.ok) {
       const names = result.items.map((item) => (item.count > 1 ? `${item.card.name} ×${item.count}` : item.card.name)).join(', ');
-      setNotice({ tone: 'ok', text: t('¡Cambio hecho! Has conseguido {names} por {v2} en cartas.', { names: names, v2: euros(result.offered) }) });
+      const text = result.coins === 0
+        ? t('¡Cambio hecho! Has conseguido {names} por {v2} en cartas.', { names: names, v2: euros(result.offered) })
+        : result.offered === 0
+          ? t('¡Compra hecha! Has conseguido {names} pagando {v3} de tu dinero.', { names: names, v3: euros(result.coins) })
+          : t('¡Cambio hecho! Has conseguido {names} por {v2} en cartas y {v3} de tu dinero.', { names: names, v2: euros(result.offered), v3: euros(result.coins) });
+      setNotice({ tone: 'ok', text });
       setBasket({});
       setPay({});
     } else setNotice({ tone: 'error', text: result.message });
@@ -151,7 +193,7 @@ export function Shop({ collection, owned, deck, onTrade, onClose, initialBasket,
     return card === undefined ? null : <CardTip card={card} />;
   }, [byId]);
 
-  const message = notice?.text ?? (check === null ? t('Elige las cartas que quieres a la izquierda: puedes elegir varias y varias copias de cada una.') : check.ok ? (surplus > 0 ? t('Todo listo, pero te sobran {v1}: añade otra carta a la compra para aprovecharlos, o confirma el cambio.', { v1: euros(surplus) }) : t('Todo listo: confirma el cambio.')) : check.message);
+  const message = notice?.text ?? (check === null ? '' : check.ok ? (surplus > 0 ? t('Todo listo, pero te sobran {v1}: añade otra carta a la compra para aprovecharlos, o confirma el cambio.', { v1: euros(surplus) }) : t('Todo listo: confirma el cambio.')) : check.message);
   const tone = notice !== null ? (notice.tone === 'ok' ? 'text-emerald-300' : 'text-amber-300') : check !== null && check.ok ? (surplus > 0 ? 'text-amber-300' : 'text-emerald-300') : 'text-slate-300';
 
   return (
@@ -159,17 +201,20 @@ export function Shop({ collection, owned, deck, onTrade, onClose, initialBasket,
       <TooltipLayer resolve={resolveTip} suspendBoard={false} />
       <header className="flex w-full max-w-[1100px] shrink-0 flex-wrap items-center gap-2">
         <div className="min-w-0 flex-1">
-          <h1 className="truncate text-base font-extrabold leading-tight tracking-tight sm:text-xl">{t('Tienda de trueque')}</h1>
+          <h1 className="truncate text-base font-extrabold leading-tight tracking-tight sm:text-xl">{t('El Rastro')}</h1>
           <p className="line-clamp-2 text-[0.7rem] leading-tight text-slate-400 min-[820px]:line-clamp-none">
             {t('Cambia cartas por las que te faltan. Pagas su precio en euros con tus cartas, que valen un {v1} % de su valor (pierdes un', { v1: 100 - LOSS_PERCENT })}{' '}<span data-shop-loss className="font-semibold text-amber-300">{LOSS_PERCENT} %</span>{' '}{t('en cada cambio). Puedes elegir varias cartas, y varias copias de la misma, para aprovechar el valor de una carta cara. Tienes {mine} de {length} cartas.', { mine: mine, length: collection.length })}
           </p>
         </div>
+        <span data-shop-wallet={coins} title={t('Dinero que te dan las partidas contra la IA')} className="shrink-0 rounded-lg border border-amber-400/60 bg-amber-950/40 px-2.5 py-1 text-xs font-bold text-amber-200">
+          <span aria-hidden="true">💰</span> {t('Tu dinero: {coins} €', { coins: coins })}
+        </span>
         <button type="button" data-shop-close onClick={onClose} className="rounded-lg border border-slate-600 bg-slate-900 px-2.5 py-1 text-xs font-semibold text-slate-200 hover:border-slate-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-white">
           {t('Volver')}
         </button>
       </header>
 
-      <p role="status" data-shop-notice className={`w-full max-w-[1100px] shrink-0 rounded-lg border border-slate-700 bg-slate-900/80 px-3 py-1.5 text-xs ${tone}`}>{message}</p>
+      {message !== '' && <p role="status" data-shop-notice className={`w-full max-w-[1100px] shrink-0 rounded-lg border border-slate-700 bg-slate-900/80 px-3 py-1.5 text-xs ${tone}`}>{message}</p>}
 
       {!wide && (
         <div role="tablist" aria-label={t('Vista de la tienda')} className="flex w-full max-w-[1100px] shrink-0 gap-1.5">
@@ -194,7 +239,23 @@ export function Shop({ collection, owned, deck, onTrade, onClose, initialBasket,
                 {value === 'all' ? t('Todas') : t('Coste {value}', { value: value })}
               </button>
             ))}
+            <AdvancedToggle prefix="shop" open={advancedOpen} active={advancedActive} onToggle={() => setAdvancedOpen((open) => !open)} />
           </div>
+          {advancedOpen && (
+            <AdvancedPanel prefix="shop" filters={advanced} typeOptions={typeOptions} onChange={setAdvanced} active={advancedActive} onClear={clearAdvanced}>
+              <FilterRow label={t('Precio')}>
+                <label className="flex items-center gap-1 text-xs text-slate-300">
+                  {t('Mín')}
+                  <input type="number" inputMode="numeric" min={0} max={topPrice} step={1} data-shop-price-min value={priceMin} onChange={(event) => setPriceMin(readPrice(event.target.value, 0))} aria-label={t('Precio mínimo en euros')} className="w-16 rounded-lg border border-slate-600 bg-slate-900 px-2 py-1 text-xs tabular-nums text-slate-100 focus:border-sky-400 focus:outline-none" />
+                </label>
+                <label className="flex items-center gap-1 text-xs text-slate-300">
+                  {t('Máx')}
+                  <input type="number" inputMode="numeric" min={0} max={topPrice} step={1} data-shop-price-max value={upper} onChange={(event) => setPriceMax(readPrice(event.target.value, topPrice))} aria-label={t('Precio máximo en euros')} className="w-16 rounded-lg border border-slate-600 bg-slate-900 px-2 py-1 text-xs tabular-nums text-slate-100 focus:border-sky-400 focus:outline-none" />
+                </label>
+                <span className="text-xs text-slate-400">€</span>
+              </FilterRow>
+            </AdvancedPanel>
+          )}
           <div data-shop-catalog className="grid min-h-0 flex-1 content-start gap-1.5 overflow-y-auto pr-1 [grid-template-columns:repeat(auto-fill,minmax(6.2rem,1fr))]">
             {shown.map((card) => {
               const have = owned[card.id] ?? 0;
@@ -262,11 +323,11 @@ export function Shop({ collection, owned, deck, onTrade, onClose, initialBasket,
                       <span className="truncate text-sm font-bold">{card.name}</span>
                       <span className="text-[0.65rem] text-slate-400">{t('Cuesta')}{' '}<span data-shop-target-price className="font-bold text-amber-300">{euros(buyPrice(card) * count)}</span>{count > 1 && <span>{' '}{t('({v1} cada una)', { v1: euros(buyPrice(card)) })}</span>}</span>
                     </span>
-                    <button type="button" onClick={() => buy(card, -1)} aria-label={t('Comprar una copia menos de {name}', { name: card.name })} className="h-6 w-6 rounded bg-slate-800 text-sm font-bold leading-none text-slate-200 hover:bg-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-white">
+                    <button type="button" onClick={() => buy(card, -1)} aria-label={t('Comprar una copia menos de {name}', { name: card.name })} className="hit-compact h-6 w-6 rounded bg-slate-800 text-sm font-bold leading-none text-slate-200 hover:bg-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-white">
                       −
                     </button>
                     <span data-shop-buy-count className="w-4 text-center text-xs font-bold tabular-nums text-amber-300">{count}</span>
-                    <button type="button" onClick={() => buy(card, 1)} disabled={(owned[card.id] ?? 0) + count >= MAX_OWNED_COPIES} aria-label={t('Comprar una copia más de {name}', { name: card.name })} className="h-6 w-6 rounded bg-amber-500 text-sm font-bold leading-none text-amber-950 hover:bg-amber-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:cursor-not-allowed disabled:opacity-30">
+                    <button type="button" onClick={() => buy(card, 1)} disabled={(owned[card.id] ?? 0) + count >= MAX_OWNED_COPIES} aria-label={t('Comprar una copia más de {name}', { name: card.name })} className="hit-compact h-6 w-6 rounded bg-amber-500 text-sm font-bold leading-none text-amber-950 hover:bg-amber-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:cursor-not-allowed disabled:opacity-30">
                       +
                     </button>
                   </li>
@@ -279,10 +340,16 @@ export function Shop({ collection, owned, deck, onTrade, onClose, initialBasket,
                 </span>
                 <span className="text-right leading-tight">
                   <span className="block text-[0.6rem] uppercase tracking-wider text-slate-400">{t('Ofreces')}</span>
-                  <span data-shop-offered className={`text-lg font-black tabular-nums ${offered >= price ? 'text-emerald-300' : 'text-slate-100'}`}>{offered}<span className="text-xs font-semibold text-slate-400"> / {price}</span></span>
+                  <span data-shop-offered className={`text-lg font-black tabular-nums ${offered + coinsUsed >= price ? 'text-emerald-300' : 'text-slate-100'}`}>{offered + coinsUsed}<span className="text-xs font-semibold text-slate-400"> / {price}</span></span>
+                  {coinsUsed > 0 && <span data-shop-coins-used={coinsUsed} className="block text-[0.6rem] font-semibold text-amber-300">{t('incluye {v1} de tu dinero', { v1: euros(coinsUsed) })}</span>}
                 </span>
               </div>
               <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                {coins > 0 && (
+                  <button type="button" role="switch" aria-checked={useMoney} data-shop-use-money onClick={() => { setNotice(null); setUseMoney((value) => !value); }} className={`rounded-lg border px-2.5 py-1 text-xs font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-white ${useMoney ? 'border-amber-400 bg-amber-900/40 text-amber-200' : 'border-slate-600 bg-slate-900 text-slate-200 hover:border-slate-300'}`}>
+                    <span aria-hidden="true">💰</span> {useMoney ? t('Usando mi dinero') : t('Usar mi dinero')}
+                  </button>
+                )}
                 <button type="button" data-shop-suggest onClick={suggest} className="rounded-lg border border-slate-600 bg-slate-900 px-2.5 py-1 text-xs font-semibold text-slate-200 hover:border-slate-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-white">
                   {t('Sugerir pago')}
                 </button>
@@ -296,7 +363,7 @@ export function Shop({ collection, owned, deck, onTrade, onClose, initialBasket,
                   {t('Hacer el cambio')}
                 </button>
               </div>
-              {deckBroken && <p data-shop-deck-warning className="shrink-0 rounded-lg border border-amber-400/60 bg-amber-950/40 px-2 py-1 text-[0.7rem] text-amber-200">{t('Das cartas de tu mazo guardado: tendrás que rehacerlo en «Mi mazo» (mientras tanto juegas con uno aleatorio).')}</p>}
+              {deckBroken && <p data-shop-deck-warning className="shrink-0 rounded-lg border border-amber-400/60 bg-amber-950/40 px-2 py-1 text-[0.7rem] text-amber-200">{t('Das cartas de tu mazo en uso: tendrás que rehacerlo en «Mazos» (mientras tanto juegas con uno aleatorio).')}</p>}
               <ul data-shop-offer className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto rounded-lg border border-slate-700 bg-slate-900/60 p-1.5">
                 {offerable.length === 0 && <li className="p-2 text-xs text-slate-400">{t('No tienes otras cartas que ofrecer.')}</li>}
                 {offerable.map((card) => {

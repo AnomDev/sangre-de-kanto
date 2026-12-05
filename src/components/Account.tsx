@@ -130,7 +130,7 @@ export function Account({ user, available, reason, onSignedIn, onSignedOut, onCl
           <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">{t('Sesión iniciada')}</p>
           <p data-account-email className="mt-1 truncate text-lg font-bold">{user.email === '' ? t('Cuenta sin correo') : user.email}</p>
           <p className="mt-2 text-sm text-slate-300">{t('Tu colección de cartas, tus deudas de apuestas y tu progreso están guardados en tu cuenta: puedes abrir el juego desde otro dispositivo o navegador y seguir donde lo dejaste.')}</p>
-          <p className="mt-2 text-xs text-slate-500">{t('Tu mazo guardado y tu colección van con tu cuenta. No juegues con la misma cuenta en dos dispositivos a la vez.')}</p>
+          <p className="mt-2 text-xs text-slate-500">{t('Tus mazos y tu colección van con tu cuenta. No juegues con la misma cuenta en dos dispositivos a la vez.')}</p>
           <div className="mt-3 flex gap-2">
             <button type="button" data-account-signout disabled={busy} onClick={() => void signOut()} className={`${BUTTON} border border-slate-500 text-slate-200 hover:border-slate-300`}>
               {busy ? t('Cerrando…') : t('Cerrar sesión')}

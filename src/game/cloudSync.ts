@@ -73,10 +73,16 @@ export class CloudSync {
   private needsUpload = false;
   private connecting: Promise<boolean> | null = null;
   private failure: unknown = null;
+  private unreadable = false;
   private readonly options: CloudSyncOptions;
 
   constructor(options: CloudSyncOptions) {
     this.options = options;
+  }
+
+  /** La cuenta tiene datos en la nube pero no se pueden leer: no se toca nada en ella (subir otra cosa los pisaría para siempre). */
+  get accountUnreadable(): boolean {
+    return this.unreadable;
   }
 
   private limit<T>(promise: Promise<T>): Promise<T> {
@@ -98,6 +104,13 @@ export class CloudSync {
       const raw = await this.limit(backend.read(uid));
       if (this.stopped) return false;
       const cloud = fromCloud(raw, catalog);
+      if (raw !== null && raw !== undefined && cloud === null) {
+        // la cuenta existe pero no se puede leer (una carta que esta versión no conoce, un valor imposible...): se deja como está. Antes se restablecía con la copia local o la
+        // colección inicial y se subía, y la cuenta de verdad se perdía sin remedio. Mientras no se lea no se escribe nada: ni guardados ni sobres.
+        this.unreadable = true;
+        return false;
+      }
+      this.unreadable = false;
       const before = this.options.getLatest();
       const initial = initialCollection();
       // lo que ya hay en memoria (lo conseguido sin conexión) es lo más reciente: manda sobre la copia guardada
@@ -105,8 +118,7 @@ export class CloudSync {
       const plan = planInitialSync({ cloud, cache: local, guest: readLocal(catalog, guest), initial });
       const changed = fingerprint(plan.state) !== fingerprint(before);
       if (changed) onAdopt(plan.state);
-      if (raw !== null && raw !== undefined && cloud === null) onNotice(t('Los datos de tu cuenta no eran válidos y se han restablecido.'));
-      else if (plan.source === 'guest') onNotice(t('Se ha subido a tu cuenta la colección que tenías en este navegador.'));
+      if (plan.source === 'guest') onNotice(t('Se ha subido a tu cuenta la colección que tenías en este navegador.'));
       else if (!first && plan.source === 'cloud' && changed) onNotice(t('Se ha cargado tu colección de la cuenta: lo que conseguiste sin conexión no se pudo guardar.'));
       this.needsUpload = plan.upload;
       this.connected = true;
@@ -125,7 +137,9 @@ export class CloudSync {
     if (!ok) {
       this.options.onStatus('error');
       this.options.onNotice(
-        isPermissionDenied(this.failure)
+        this.unreadable
+          ? t('No se han podido leer los datos de tu cuenta, así que no se ha cambiado nada en ella. Juegas con la copia de este navegador y no se guardará en la cuenta hasta que se arregle.')
+          : isPermissionDenied(this.failure)
           ? t('Firebase no deja leer ni guardar tu cuenta: faltan por publicar las reglas nuevas (database.rules.json) en Realtime Database > Reglas. Mientras tanto juegas con la copia de este navegador.')
           : t('No se pudo conectar con tu cuenta: juegas con la copia de este navegador. Lo que consigas ahora no se guardará en la cuenta hasta que haya conexión.'),
       );

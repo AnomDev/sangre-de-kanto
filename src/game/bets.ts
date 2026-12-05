@@ -21,6 +21,27 @@ export type Owned = Readonly<Record<string, number>>;
 /** Cuántas cartas suman unas elegidas (ignora lo que no sea un entero positivo). */
 export const pickCount = (picks: Picks): number => Object.values(picks).reduce((total, count) => (Number.isInteger(count) && count > 0 ? total + count : total), 0);
 
+/** Tope absoluto de cartas que puede costar una apuesta: la mayor de las opciones. */
+const MAX_BET_CARDS: number = Math.max(...BET_OPTIONS);
+
+/**
+ * Acota una elección recibida de un igual a lo que de verdad se puede deber: solo cartas que el perdedor puso en juego (`stake`), sin pasarse de las copias
+ * puestas y sin pasarse del total de la apuesta. Lo que sobre se descarta.
+ */
+export function boundPicks(stake: Owned, picks: Picks, bet: Bet): Record<string, number> {
+  const result: Record<string, number> = {};
+  let left: number = bet;
+  for (const [id, count] of Object.entries(picks)) {
+    if (left <= 0) break;
+    if (!Number.isInteger(count) || count <= 0) continue;
+    const take = Math.min(count, stake[id] ?? 0, left);
+    if (take <= 0) continue;
+    result[id] = take;
+    left -= take;
+  }
+  return result;
+}
+
 /**
  * Cuántas cartas puede entregar como máximo quien tiene `owned` sin quedarse sin mazo posible (7 cartas distintas de coste 1, 5 de coste 2 y
  * 3 de coste 3). Las copias repetidas siempre se pueden dar; la última copia de una carta solo si sobran cartas distintas de su coste.
@@ -177,8 +198,9 @@ export function applyBetLoss(state: CollectionState, catalog: readonly Card[], c
   if (state.claimed.includes(key)) return { state: clearOwes(state, [code]), given: {} };
   const owned: Record<string, number> = { ...state.owned };
   const given: Record<string, number> = {};
+  let handed = 0;
   for (const [id, count] of Object.entries(picks)) {
-    for (let copy = 0; copy < (Number.isInteger(count) ? count : 0); copy++) {
+    for (let copy = 0; copy < (Number.isInteger(count) ? count : 0) && handed < MAX_BET_CARDS; copy++) {
       if ((owned[id] ?? 0) <= 0) break;
       const trial = { ...owned, [id]: owned[id] - 1 };
       if (trial[id] === 0) delete trial[id];
@@ -186,6 +208,7 @@ export function applyBetLoss(state: CollectionState, catalog: readonly Card[], c
       Object.keys(owned).forEach((k) => delete owned[k]);
       Object.assign(owned, trial);
       given[id] = (given[id] ?? 0) + 1;
+      handed++;
     }
   }
   const lost = Object.values(given).reduce((sum, count) => sum + count, 0);

@@ -1,11 +1,15 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DECK_COMPOSITION, DECK_SIZE } from '../game/pokemonCards.ts';
 import { MAX_COPIES, addCard, autoComplete, canAdd, copiesOf, curveOf, removeCard, validateDeck } from '../game/deckbuilder.ts';
+import { MAX_DECKS, MAX_DECK_NAME, addDeck, canCreateDeck, cleanDeckName, deckHealth, defaultDeckName, findDeck, removeDeck, renameDeck, setActiveDeck, setDeckCards } from '../game/decks.ts';
+import type { DeckBook, DeckHealth, SavedDeck } from '../game/decks.ts';
 import type { DeckSelection, OwnedLimits } from '../game/deckbuilder.ts';
 import { WIDE_LAYOUT_QUERY, useMediaQuery } from '../hooks/useMediaQuery.ts';
 import type { Card } from '../game/types.ts';
 import { abilityBadge } from './abilityText.ts';
 import { CardTip } from './CardTip.tsx';
+import { AdvancedPanel, AdvancedToggle, NO_ADVANCED, advancedCount, chipClass, matchesAdvanced, typeOptionsOf } from './CardFilters.tsx';
+import type { AdvancedFilters } from './CardFilters.tsx';
 import { CardImage, isLegendary, tierOf, typeColor, typeStyle } from './cardArt.tsx';
 import { PatternGrid } from './PatternGrid.tsx';
 import { TooltipLayer } from './TooltipLayer.tsx';
@@ -19,12 +23,10 @@ interface DeckBuilderProps {
   readonly owned: OwnedLimits;
   /** Abre el constructor mostrando también las cartas que no tienes (por defecto solo las tuyas). */
   readonly showAllAtStart?: boolean;
-  /** Mazo con el que se abre el constructor (el guardado, o vacío). */
-  readonly initial: DeckSelection;
-  /** Se pulsó «Jugar con este mazo»: el mazo ya está completo y es válido. */
-  readonly onPlay: (selection: DeckSelection) => void;
-  /** Olvida el mazo guardado y vuelve a la partida con mazos aleatorios. */
-  readonly onRandom: () => void;
+  /** Los mazos guardados y el que se usa. */
+  readonly book: DeckBook;
+  /** Se piden guardar los mazos (al crear, borrar, elegir o editar). */
+  readonly onSave: (book: DeckBook) => void;
   readonly onClose: () => void;
 }
 
@@ -34,7 +36,7 @@ const COSTS = Object.keys(DECK_COMPOSITION).map(Number);
 
 function Pawns({ cost }: { readonly cost: number }) {
   return (
-    <span className="flex gap-[0.12rem]" data-cost={cost} title={t('Coste: {cost} {v2}', { cost: cost, v2: cost === 1 ? t('peón') : t('peones') })} aria-hidden="true">
+    <span className="flex gap-[0.12rem]" data-cost={cost} title={t('Coste: {cost} {v2}', { cost: cost, v2: cost === 1 ? t('Pokéball') : t('Pokéballs') })} aria-hidden="true">
       {Array.from({ length: cost }, (_, index) => (
         <span key={index} className="h-2 w-2 rounded-full bg-gradient-to-b from-amber-100 to-amber-400 ring-1 ring-amber-200/70" />
       ))}
@@ -90,7 +92,7 @@ function CollectionTile({ card, copies, have, blockedMessage, onAdd, onRemove }:
           onClick={onRemove}
           disabled={copies === 0}
           aria-label={t('Quitar una copia de {name}', { name: card.name })}
-          className="h-5 w-5 rounded bg-slate-800 text-xs font-bold leading-none text-slate-200 hover:bg-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:cursor-not-allowed disabled:opacity-30"
+          className="hit-compact h-5 w-5 rounded bg-slate-800 text-xs font-bold leading-none text-slate-200 hover:bg-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:cursor-not-allowed disabled:opacity-30"
         >
           −
         </button>
@@ -100,7 +102,7 @@ function CollectionTile({ card, copies, have, blockedMessage, onAdd, onRemove }:
           onClick={onAdd}
           disabled={blocked}
           aria-label={t('Añadir una copia de {name}', { name: card.name })}
-          className="h-5 w-5 rounded bg-emerald-600 text-xs font-bold leading-none text-white hover:bg-emerald-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:cursor-not-allowed disabled:opacity-30"
+          className="hit-compact h-5 w-5 rounded bg-emerald-600 text-xs font-bold leading-none text-white hover:bg-emerald-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:cursor-not-allowed disabled:opacity-30"
         >
           +
         </button>
@@ -109,37 +111,97 @@ function CollectionTile({ card, copies, have, blockedMessage, onAdd, onRemove }:
   );
 }
 
+/** Cuánto se espera tras la última edición antes de guardar el mazo (cada guardado se sube a la nube: así no hay una subida por cada carta). */
+const SAVE_DELAY_MS = 1200;
+
+const NO_CARDS: DeckSelection = [];
+
+const CONTROL_CHARS = /[\u0000-\u001f\u007f]/g;
+
 /**
- * Constructor de mazos: elige 15 cartas de la colección con la curva 7/5/3 (7 de coste 1, 5 de coste 2 y 3 de coste 3) y un máximo de
- * `MAX_COPIES` copias iguales. El mazo se guarda en el navegador y la IA sigue jugando con uno aleatorio.
+ * Constructor de mazos: hasta `MAX_DECKS` mazos de 15 cartas con la curva 7/5/3 (7 de coste 1, 5 de coste 2 y 3 de coste 3) y un máximo de `MAX_COPIES`
+ * copias iguales cada uno. Los mazos se crean, se renombran y se borran aquí; el que se marca «En uso» es el de todas las partidas (no se pregunta al empezar una).
+ * Los cambios se guardan solos: al momento los de crear, borrar y elegir, y con una pequeña espera los de editar cartas o el nombre.
  */
-export function DeckBuilder({ collection, owned, showAllAtStart = false, initial, onPlay, onRandom, onClose }: DeckBuilderProps) {
-  useBackHandler(true, onClose);
-  const [selection, setSelection] = useState<DeckSelection>(initial);
+export function DeckBuilder({ collection, owned, showAllAtStart = false, book: initialBook, onSave, onClose }: DeckBuilderProps) {
+  const [book, setBook] = useState<DeckBook>(initialBook);
+  const bookRef = useRef(book);
+  const savedRef = useRef(initialBook);
+  const onSaveRef = useRef(onSave);
+  useEffect(() => {
+    onSaveRef.current = onSave;
+  });
+  const persist = useCallback((): void => {
+    if (bookRef.current === savedRef.current) return;
+    savedRef.current = bookRef.current;
+    onSaveRef.current(bookRef.current);
+  }, []);
+  const commit = useCallback((next: DeckBook, now = false): void => {
+    bookRef.current = next;
+    setBook(next);
+    if (now) persist();
+  }, [persist]);
+  useEffect(() => {
+    if (book === savedRef.current) return undefined;
+    const timer = window.setTimeout(persist, SAVE_DELAY_MS);
+    return () => window.clearTimeout(timer);
+  }, [book, persist]);
+  useEffect(() => persist, [persist]);
+  const close = useCallback((): void => {
+    persist();
+    onClose();
+  }, [persist, onClose]);
+  useBackHandler(true, close);
+
+  const [editingId, setEditingId] = useState<string | null>(() => initialBook.activeId ?? initialBook.decks[0]?.id ?? null);
+  const editing = findDeck(book, editingId) ?? null;
+  const selection = useMemo<DeckSelection>(() => editing?.cards ?? NO_CARDS, [editing]);
   const [filter, setFilter] = useState<CostFilter>('all');
+  const [advancedOpen, setAdvancedOpen] = useState(false);
+  const [advanced, setAdvanced] = useState<AdvancedFilters>(NO_ADVANCED);
   const [onlyMine, setOnlyMine] = useState(!showAllAtStart);
   const [query, setQuery] = useState('');
   const [notice, setNotice] = useState<string | null>(null);
-  /** En pantallas estrechas (móvil) la colección y el mazo no caben juntos: se ven de uno en uno con pestañas. */
+  /** En pantallas estrechas (móvil) la colección y los mazos no caben juntos: se ven de uno en uno con pestañas. */
   const wide = useMediaQuery(WIDE_LAYOUT_QUERY, true);
   const [tab, setTab] = useState<'collection' | 'deck'>('collection');
 
   const byId = useMemo(() => new Map(collection.map((card) => [card.id, card])), [collection]);
   const curve = useMemo(() => curveOf(selection, collection), [selection, collection]);
   const problems = useMemo(() => validateDeck(selection, collection, owned), [selection, collection, owned]);
-  const complete = problems.length === 0;
+  const complete = editing !== null && problems.length === 0;
+  const isActive = editing !== null && book.activeId === editing.id;
   const mine = useMemo(() => collection.filter((card) => (owned[card.id] ?? 0) > 0).length, [collection, owned]);
+
+  const typeOptions = useMemo(() => typeOptionsOf(collection), [collection]);
+  const advancedActive = advancedCount(advanced);
 
   const shown = useMemo(() => {
     const text = query.trim().toLowerCase();
-    return collection.filter((card) => (!onlyMine || (owned[card.id] ?? 0) > 0) && (filter === 'all' || card.cost === Number(filter)) && (text === '' || card.name.toLowerCase().includes(text) || card.id === text || (card.primaryType !== undefined && typeStyle(card.primaryType).label.toLowerCase().includes(text))));
-  }, [collection, owned, onlyMine, filter, query]);
+    return collection.filter((card) => {
+      if (onlyMine && (owned[card.id] ?? 0) === 0) return false;
+      if (filter !== 'all' && card.cost !== Number(filter)) return false;
+      if (!matchesAdvanced(card, advanced)) return false;
+      return text === '' || card.name.toLowerCase().includes(text) || card.id === text || (card.primaryType !== undefined && typeStyle(card.primaryType).label.toLowerCase().includes(text));
+    });
+  }, [collection, owned, onlyMine, filter, query, advanced]);
 
   const chosen = useMemo(() => {
     const unique = [...new Set(selection)].map((id) => byId.get(id)).filter((card): card is Card => card !== undefined);
     return unique.sort((a, b) => a.cost - b.cost || a.name.localeCompare(b.name, 'es'));
   }, [selection, byId]);
 
+  /** Cambia las cartas del mazo que se edita; si todavía no hay ninguno, crea el primero con ellas. */
+  const changeCards = (cards: DeckSelection): void => {
+    if (editing !== null) {
+      commit(setDeckCards(bookRef.current, editing.id, cards));
+      return;
+    }
+    const created = addDeck(bookRef.current, cards);
+    if (created === null) return;
+    commit(created.book);
+    setEditingId(created.id);
+  };
   const add = (card: Card): void => {
     const check = canAdd(selection, card, collection, owned);
     if (!check.ok) {
@@ -147,11 +209,53 @@ export function DeckBuilder({ collection, owned, showAllAtStart = false, initial
       return;
     }
     setNotice(null);
-    setSelection(addCard(selection, card, collection, owned));
+    changeCards(addCard(selection, card, collection, owned));
   };
   const remove = (card: Card): void => {
     setNotice(null);
-    setSelection(removeCard(selection, card.id));
+    changeCards(removeCard(selection, card.id));
+  };
+
+  const createDeck = (): void => {
+    const created = addDeck(bookRef.current);
+    if (created === null) {
+      setNotice(t('Ya tienes {max} mazos: borra uno para crear otro.', { max: MAX_DECKS }));
+      return;
+    }
+    commit(created.book, true);
+    setEditingId(created.id);
+    setNotice(null);
+    if (!wide) setTab('collection');
+  };
+  const activate = (id: string): void => {
+    const deck = findDeck(bookRef.current, id);
+    if (deck === undefined) return;
+    const found = validateDeck(deck.cards, collection, owned);
+    if (found.length > 0) {
+      setNotice(found[0]);
+      return;
+    }
+    commit(setActiveDeck(bookRef.current, id), true);
+    setNotice(t('«{name}» es ahora tu mazo en uso.', { name: deck.name }));
+  };
+  const deleteDeck = (id: string): void => {
+    const deck = findDeck(bookRef.current, id);
+    if (deck === undefined) return;
+    const warning = bookRef.current.activeId === id
+      ? t('¿Borrar el mazo «{name}»? Es el que usas ahora: si lo borras jugarás con un mazo aleatorio hasta que elijas otro. Se perderá y no se puede deshacer.', { name: deck.name })
+      : t('¿Borrar el mazo «{name}»? Se perderá y no se puede deshacer.', { name: deck.name });
+    if (!window.confirm(warning)) return;
+    const next = removeDeck(bookRef.current, id);
+    commit(next, true);
+    if (editingId === id) setEditingId(next.decks[0]?.id ?? null);
+    setNotice(null);
+  };
+  const typeName = (id: string, value: string): void => commit(renameDeck(bookRef.current, id, value.replace(CONTROL_CHARS, '').slice(0, MAX_DECK_NAME)));
+  const finishName = (id: string): void => {
+    const deck = findDeck(bookRef.current, id);
+    if (deck === undefined) return;
+    const clean = cleanDeckName(deck.name);
+    commit(renameDeck(bookRef.current, id, clean === '' ? defaultDeckName(bookRef.current.decks.filter((item) => item.id !== id)) : clean), true);
   };
 
   const resolveTip = useCallback((key: string) => {
@@ -159,34 +263,38 @@ export function DeckBuilder({ collection, owned, showAllAtStart = false, initial
     return card === undefined ? null : <CardTip card={card} />;
   }, [byId]);
 
+  const healthText = (health: DeckHealth, deck: SavedDeck): string =>
+    health === 'complete'
+      ? t('Completo · {length}/{DECK_SIZE} cartas', { length: deck.cards.length, DECK_SIZE: DECK_SIZE })
+      : health === 'incomplete'
+        ? t('Incompleto · {length}/{DECK_SIZE} cartas', { length: deck.cards.length, DECK_SIZE: DECK_SIZE })
+        : t('Tiene cartas que ya no tienes o que no encajan: revísalo.');
+
   return (
     <main data-deckbuilder className="app-root app-bg flex w-full flex-col items-center gap-2 overflow-hidden px-2 py-2 text-slate-100 sm:px-4">
       <TooltipLayer resolve={resolveTip} suspendBoard={false} />
       <header className="flex w-full max-w-[1100px] shrink-0 flex-wrap items-center gap-2">
         <div className="min-w-0 flex-1">
           <h1 className="truncate text-base font-extrabold leading-tight tracking-tight sm:text-xl">{t('Constructor de mazos')}</h1>
-          <p className="line-clamp-2 text-[0.7rem] leading-tight text-slate-400 min-[820px]:line-clamp-none">{t('Elige {DECK_SIZE} cartas: 7 de coste 1, 5 de coste 2 y 3 de coste 3. El mazo lleva como máximo {MAX_COPIES} copias iguales (en tu colección puedes tener todas las que quieras) y solo cartas que tienes (', { DECK_SIZE: DECK_SIZE, MAX_COPIES: MAX_COPIES })}<span data-collection-count className="font-semibold text-amber-300">{t('{mine} de {total}', { mine: mine, total: collection.length })}</span>{t('). Gana partidas para conseguir más.')}</p>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
-          <button type="button" data-deck-fill onClick={() => { setNotice(null); setSelection(autoComplete(selection, collection, undefined, owned)); }} disabled={selection.length >= DECK_SIZE && complete} className="rounded-lg border border-slate-600 bg-slate-900 px-2.5 py-1 text-xs font-semibold text-slate-200 hover:border-slate-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:cursor-not-allowed disabled:opacity-40">
-            {t('Completar al azar')}
+          <button type="button" data-deck-fill onClick={() => { setNotice(null); changeCards(autoComplete(selection, collection, owned)); }} disabled={complete && selection.length >= DECK_SIZE} title={t('Rellena los huecos del mazo con las mejores cartas que tienes, equilibradas y con sinergias entre sí')} className="rounded-lg border border-emerald-500 bg-emerald-900/40 px-2.5 py-1 text-xs font-semibold text-emerald-200 hover:border-emerald-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:cursor-not-allowed disabled:opacity-40">
+            {t('Autocompletar')}
           </button>
-          <button type="button" data-deck-clear onClick={() => { setNotice(null); setSelection([]); }} disabled={selection.length === 0} className="rounded-lg border border-slate-600 bg-slate-900 px-2.5 py-1 text-xs font-semibold text-slate-200 hover:border-slate-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:cursor-not-allowed disabled:opacity-40">
+          <button type="button" data-deck-clear onClick={() => { setNotice(null); changeCards([]); }} disabled={selection.length === 0} className="rounded-lg border border-slate-600 bg-slate-900 px-2.5 py-1 text-xs font-semibold text-slate-200 hover:border-slate-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:cursor-not-allowed disabled:opacity-40">
             {t('Vaciar')}
           </button>
-          <button type="button" data-deck-random onClick={onRandom} className="rounded-lg border border-slate-600 bg-slate-900 px-2.5 py-1 text-xs font-semibold text-slate-200 hover:border-slate-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-white" title={t('Olvida tu mazo y juega con uno aleatorio')}>
-            {t('Mazo aleatorio')}
-          </button>
-          <button type="button" data-deck-close onClick={onClose} className="rounded-lg border border-slate-600 bg-slate-900 px-2.5 py-1 text-xs font-semibold text-slate-200 hover:border-slate-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-white">
+          <button type="button" data-deck-close onClick={close} className="rounded-lg border border-slate-600 bg-slate-900 px-2.5 py-1 text-xs font-semibold text-slate-200 hover:border-slate-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-white">
             {t('Volver')}
           </button>
-          <button type="button" data-deck-play onClick={() => onPlay(selection)} disabled={!complete} title={complete ? t('Guardar el mazo y empezar una partida') : problems.join(' ')} className="w-full rounded-lg bg-emerald-500 px-3 py-1 text-xs font-bold min-[820px]:w-auto text-emerald-950 hover:bg-emerald-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:cursor-not-allowed disabled:opacity-40">
-            {t('Jugar con este mazo')}
+          <button type="button" data-deck-use onClick={() => editing !== null && activate(editing.id)} disabled={!complete || isActive} title={isActive ? t('Es el mazo que usas ahora en todas tus partidas') : complete ? t('Usar este mazo en todas tus partidas (puedes cambiarlo aquí cuando quieras)') : (problems[0] ?? t('Crea un mazo o añade una carta para empezar.'))} className="w-full rounded-lg bg-emerald-500 px-3 py-1 text-xs font-bold min-[820px]:w-auto text-emerald-950 hover:bg-emerald-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:cursor-not-allowed disabled:opacity-40">
+            {isActive ? t('En uso') : t('Usar este mazo')}
           </button>
         </div>
       </header>
 
       <div data-deck-status className="flex w-full max-w-[1100px] shrink-0 flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-slate-700 bg-slate-900/80 px-3 py-1.5 text-xs">
+        {editing !== null && <span data-deck-name className="max-w-[9rem] truncate font-bold text-sky-200">{editing.name}</span>}
         <span data-deck-total className={`font-bold tabular-nums ${complete ? 'text-emerald-300' : 'text-slate-200'}`}>{t('{length}/{DECK_SIZE} cartas', { length: selection.length, DECK_SIZE: DECK_SIZE })}</span>
         {COSTS.map((cost) => {
           const have = curve[cost] ?? 0;
@@ -198,13 +306,13 @@ export function DeckBuilder({ collection, owned, showAllAtStart = false, initial
           );
         })}
         <span role="status" data-deck-notice className={`min-w-0 flex-1 truncate text-right ${notice === null ? (complete ? 'text-emerald-300' : 'text-slate-400') : 'text-amber-300'}`}>
-          {notice ?? (complete ? t('Mazo completo. ¡Listo para jugar!') : problems[0])}
+          {notice ?? (editing === null ? t('Crea un mazo o añade una carta para empezar.') : complete ? (isActive ? t('Mazo completo y en uso.') : t('Mazo completo. Pulsa «Usar este mazo» para jugar con él.')) : problems[0])}
         </span>
       </div>
 
       {!wide && (
         <div role="tablist" aria-label={t('Vista del constructor')} className="flex w-full max-w-[1100px] shrink-0 gap-1.5">
-          {([['collection', t('Colección')], ['deck', t('Mi mazo {length}/{DECK_SIZE}', { length: selection.length, DECK_SIZE: DECK_SIZE })]] as const).map(([value, label]) => (
+          {([['collection', t('Colección')], ['deck', t('Mazos')]] as const).map(([value, label]) => (
             <button key={value} type="button" role="tab" data-deck-tab={value} aria-selected={tab === value} onClick={() => setTab(value)} className={`flex-1 rounded-lg border px-2 py-1.5 text-sm font-bold focus:outline-none focus-visible:ring-2 focus-visible:ring-white ${tab === value ? 'border-sky-400 bg-sky-900/50 text-sky-200' : 'border-slate-600 bg-slate-900 text-slate-300'}`}>
               {label}
             </button>
@@ -234,12 +342,14 @@ export function DeckBuilder({ collection, owned, showAllAtStart = false, initial
                 data-deck-filter={value}
                 aria-pressed={filter === value}
                 onClick={() => setFilter(value)}
-                className={`rounded-lg border px-2 py-1 text-xs font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-white ${filter === value ? 'border-sky-400 bg-sky-900/50 text-sky-200' : 'border-slate-600 bg-slate-900 text-slate-300 hover:border-slate-300'}`}
+                className={chipClass(filter === value)}
               >
                 {value === 'all' ? t('Todas') : t('Coste {value}', { value: value })}
               </button>
             ))}
+            <AdvancedToggle prefix="deck" open={advancedOpen} active={advancedActive} onToggle={() => setAdvancedOpen((open) => !open)} />
           </div>
+          {advancedOpen && <AdvancedPanel prefix="deck" filters={advanced} typeOptions={typeOptions} onChange={setAdvanced} active={advancedActive} onClear={() => setAdvanced(NO_ADVANCED)} />}
           <div data-deck-collection className="grid min-h-0 flex-1 content-start gap-1.5 overflow-y-auto pr-1 [grid-template-columns:repeat(auto-fill,minmax(6.2rem,1fr))]">
             {shown.map((card) => {
               const check = canAdd(selection, card, collection, owned);
@@ -249,9 +359,68 @@ export function DeckBuilder({ collection, owned, showAllAtStart = false, initial
           </div>
         </section>
 
-        <section aria-label={t('Tu mazo')} className={`flex min-h-0 flex-1 flex-col gap-1.5 ${!wide && tab !== 'deck' ? 'hidden' : ''}`}>
-          <h2 className="shrink-0 text-[0.7rem] font-semibold uppercase tracking-wider text-slate-300">{t('Tu mazo ({length})', { length: selection.length })}</h2>
-          <ul data-deck-list className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto rounded-lg border border-slate-700 bg-slate-900/60 p-1.5">
+        <section aria-label={t('Mazos')} data-deck-panel className={`flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pr-1 ${!wide && tab !== 'deck' ? 'hidden' : ''}`}>
+          <div className="flex shrink-0 items-center justify-between gap-2">
+            <h2 data-deck-count className="text-[0.7rem] font-semibold uppercase tracking-wider text-slate-300">{t('Mazos ({n}/{max})', { n: book.decks.length, max: MAX_DECKS })}</h2>
+            <button
+              type="button"
+              data-deck-new
+              onClick={createDeck}
+              disabled={!canCreateDeck(book)}
+              title={canCreateDeck(book) ? t('Crear un mazo nuevo') : t('Ya tienes {max} mazos: borra uno para crear otro.', { max: MAX_DECKS })}
+              className="rounded-lg border border-sky-500 bg-sky-900/40 px-2.5 py-1 text-xs font-semibold text-sky-200 hover:border-sky-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              {t('+ Nuevo mazo')}
+            </button>
+          </div>
+
+          <ul data-deck-slots className="flex shrink-0 flex-col gap-1.5">
+            {book.decks.length === 0 && <li data-deck-empty className="rounded-lg border border-dashed border-slate-700 p-2 text-xs text-slate-400">{t('Todavía no tienes ningún mazo. Pulsa «Nuevo mazo» o añade una carta para crear el primero.')}</li>}
+            {book.decks.map((deck) => {
+              const health = deckHealth(deck.cards, collection, owned);
+              const active = book.activeId === deck.id;
+              const selected = editing?.id === deck.id;
+              return (
+                <li key={deck.id} data-deck-slot={deck.id} data-active={active} data-selected={selected} data-health={health} className={`flex items-stretch gap-1.5 rounded-lg border-2 bg-slate-950 p-1.5 ${selected ? 'border-sky-400' : 'border-slate-700'}`}>
+                  <button type="button" data-deck-select={deck.id} aria-pressed={selected} onClick={() => setEditingId(deck.id)} className="flex min-w-0 flex-1 flex-col items-start gap-0.5 rounded-md px-1 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-white">
+                    <span className="flex max-w-full items-center gap-1.5">
+                      <span className="truncate text-sm font-bold">{deck.name}</span>
+                      {active && <span data-deck-badge className="shrink-0 rounded bg-emerald-500 px-1.5 py-px text-[0.6rem] font-extrabold uppercase leading-tight text-emerald-950">{t('En uso')}</span>}
+                    </span>
+                    <span className={`text-[0.65rem] leading-tight ${health === 'complete' ? 'text-emerald-300' : health === 'incomplete' ? 'text-slate-400' : 'text-amber-300'}`}>{healthText(health, deck)}</span>
+                    {active && health !== 'complete' && <span className="text-[0.65rem] leading-tight text-amber-300">{t('En uso, pero no está completo: de momento se juega con un mazo aleatorio.')}</span>}
+                  </button>
+                  <div className="flex shrink-0 flex-col items-stretch justify-center gap-1">
+                    <button type="button" data-deck-activate={deck.id} onClick={() => activate(deck.id)} disabled={active || health !== 'complete'} title={active ? t('Es el mazo que usas ahora en todas tus partidas') : health === 'complete' ? t('Usar este mazo en todas tus partidas (puedes cambiarlo aquí cuando quieras)') : t('Solo se puede usar un mazo completo.')} className="rounded-md bg-emerald-600 px-2 py-1 text-[0.7rem] font-bold text-white hover:bg-emerald-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:cursor-not-allowed disabled:bg-slate-800 disabled:text-slate-400 disabled:opacity-70">
+                      {active ? t('En uso') : t('Usar')}
+                    </button>
+                    <button type="button" data-deck-delete={deck.id} onClick={() => deleteDeck(deck.id)} aria-label={t('Borrar el mazo {name}', { name: deck.name })} className="rounded-md border border-red-500/60 bg-red-950/40 px-2 py-1 text-[0.7rem] font-semibold text-red-200 hover:bg-red-900/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-white">
+                      {t('Borrar')}
+                    </button>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+
+          {editing !== null && (
+            <>
+              <label className="flex shrink-0 flex-col gap-0.5 text-[0.7rem] font-semibold uppercase tracking-wider text-slate-300">
+                {t('Nombre del mazo')}
+                <input
+                  type="text"
+                  data-deck-name-input
+                  value={editing.name}
+                  maxLength={MAX_DECK_NAME}
+                  onChange={(event) => typeName(editing.id, event.target.value)}
+                  onBlur={() => finishName(editing.id)}
+                  className="rounded-lg border border-slate-600 bg-slate-900 px-2.5 py-1 text-sm font-normal normal-case tracking-normal text-slate-100 focus:border-sky-400 focus:outline-none"
+                />
+              </label>
+              <h3 className="shrink-0 text-[0.7rem] font-semibold uppercase tracking-wider text-slate-300">{t('Cartas de «{name}» ({length})', { name: editing.name, length: selection.length })}</h3>
+            </>
+          )}
+          <ul data-deck-list className="flex shrink-0 flex-col gap-1 rounded-lg border border-slate-700 bg-slate-900/60 p-1.5">
             {chosen.length === 0 && <li className="p-2 text-xs text-slate-400">{t('Vacío. Pulsa una carta de la colección para añadirla.')}</li>}
             {chosen.map((card) => {
               const copies = copiesOf(selection, card.id);
@@ -267,7 +436,7 @@ export function DeckBuilder({ collection, owned, showAllAtStart = false, initial
                   </span>
                   <PatternGrid pattern={card.influencePattern} size={2} />
                   <span data-copy-count className="rounded bg-slate-800 px-1.5 py-0.5 text-xs font-bold tabular-nums text-emerald-300">×{copies}</span>
-                  <button type="button" onClick={() => remove(card)} aria-label={t('Quitar una copia de {name}', { name: card.name })} className="h-6 w-6 rounded bg-slate-800 text-sm font-bold leading-none text-slate-200 hover:bg-red-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-white">
+                  <button type="button" onClick={() => remove(card)} aria-label={t('Quitar una copia de {name}', { name: card.name })} className="hit-compact h-6 w-6 rounded bg-slate-800 text-sm font-bold leading-none text-slate-200 hover:bg-red-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-white">
                     −
                   </button>
                 </li>

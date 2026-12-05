@@ -155,3 +155,11 @@ test('SOBRE: si otro dispositivo abre el sobre, la hora se recoge sin avisar; si
   assert.equal(h.latest().owned[card], 9);
   assert.equal(h.notices.length, 1);
 });
+
+test('SOBRE: la cuenta admin no espera nunca, y sin esa marca el reloj sigue mandando', () => {
+  const opened = 1_700_000_000_000;
+  assert.equal(canOpenPack(opened, opened, true), true, 'justo después de abrir uno');
+  assert.equal(canOpenPack(opened, opened - 5 * HOUR, true), true, 'aunque el reloj vaya hacia atrás');
+  assert.equal(canOpenPack(opened, opened, false), false);
+  assert.equal(canOpenPack(opened, opened + 8 * HOUR - 1), false, 'por omisión nadie se salta la espera');
+});

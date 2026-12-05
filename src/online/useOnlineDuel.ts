@@ -4,6 +4,7 @@ import { getTacticalPreview, getValidCells, posKey } from '../game/preview.ts';
 import type { Card, GameState, Position } from '../game/types.ts';
 import type { Duel } from '../hooks/useDuel.ts';
 import { useCopyPicker } from '../hooks/useCopyPicker.ts';
+import { blockedEvolutionMessage, useRejection } from '../hooks/useRejection.ts';
 import { buildCanonicalState, canonicalCol, viewOf } from './matchView.ts';
 import type { PrivateCards } from './matchView.ts';
 import { changedCells, eventFromLast, playedCell } from './onlineUi.ts';
@@ -111,6 +112,7 @@ export function useOnlineDuel({ code, playerId, seat }: Options): OnlineDuel {
   const submitPlay = useCallback((cardId: string, row: number, col: number, copy?: Position, into?: string) => submitRef.current(cardId, row, col, copy, into), []);
   const picker = useCopyPicker(game, submitPlay);
   const { pending: copyPending, evolution: evolutionPending, cancel: cancelCopy } = picker;
+  const { message: rejection, show: showRejection } = useRejection(`${game.turn}|${selectedId ?? ''}`);
   useEffect(() => {
     const onKey = (event: KeyboardEvent): void => {
       if (event.key === 'Escape') {
@@ -136,14 +138,15 @@ export function useOnlineDuel({ code, playerId, seat }: Options): OnlineDuel {
     return getTacticalPreview(game, activeCard.id, hoverCell.row, hoverCell.col);
   }, [game, activeCard, hoverCell, validCells, copyPending]);
   const hint = useMemo(() => {
-    if (copyPending !== null) return t('Elige la carta del tablero en la que se transforma {cardName}.', { cardName: copyPending.cardName });
+    if (copyPending !== null) return t('Elige la carta de su fila en la que se transforma {cardName}.', { cardName: copyPending.cardName });
     if (evolutionPending !== null) return t('Elige la forma a la que evoluciona {cardName}.', { cardName: evolutionPending.cardName });
+    if (rejection !== null) return rejection;
     if (activeCard === null || hoverCell === null) return null;
     const error = getPlacementError(game, activeCard.id, hoverCell.row, hoverCell.col);
     if (error === null) return null;
-    if (error === 'NOT_ENOUGH_PAWNS') return t('«{name}» necesita {cost} peones y esa casilla tiene {pawns}.', { name: activeCard.name, cost: activeCard.cost, pawns: game.board[hoverCell.row][hoverCell.col].pawns });
+    if (error === 'NOT_ENOUGH_PAWNS') return t('«{name}» necesita {cost} Pokéballs y esa casilla tiene {pawns}.', { name: activeCard.name, cost: activeCard.cost, pawns: game.board[hoverCell.row][hoverCell.col].pawns });
     return ERROR_MESSAGES[error];
-  }, [game, activeCard, hoverCell, copyPending, evolutionPending]);
+  }, [game, activeCard, hoverCell, copyPending, evolutionPending, rejection]);
 
   const submit = useCallback(
     (action: { readonly type: 'play'; readonly cardId: string; readonly row: number; readonly col: number; readonly copy?: Position; readonly into?: string } | { readonly type: 'pass' }): void => {
@@ -190,20 +193,30 @@ export function useOnlineDuel({ code, playerId, seat }: Options): OnlineDuel {
       if (copyPending !== null) {
         pickCopy(row, col);
       } else if (selectedId !== null) {
+        const blocked = blockedEvolutionMessage(game, selectedId, row, col);
+        if (blocked !== null) {
+          showRejection(blocked);
+          return;
+        }
         requestPlay(selectedId, row, col);
       }
       setHoverCell(null);
       setHoverCardId(null);
     },
-    [copyPending, pickCopy, requestPlay, selectedId],
+    [copyPending, pickCopy, requestPlay, selectedId, game, showRejection],
   );
   const playCardAt = useCallback(
     (cardId: string, row: number, col: number) => {
+      const blocked = blockedEvolutionMessage(game, cardId, row, col);
+      if (blocked !== null) {
+        showRejection(blocked);
+        return;
+      }
       requestPlay(cardId, row, col);
       setHoverCell(null);
       setHoverCardId(null);
     },
-    [requestPlay],
+    [requestPlay, game, showRejection],
   );
   const passTurn = useCallback(() => {
     submit({ type: 'pass' });

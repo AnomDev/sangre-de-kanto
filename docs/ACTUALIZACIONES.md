@@ -1,5 +1,7 @@
 # Actualizaciones automáticas de la APK (Capgo)
 
+> **Estado antes de la 1.0.0:** este canal **no está firmado**. La app acepta el paquete que anuncie el servidor sin comprobar una firma propia del proyecto (`capacitor.config.ts` no lleva clave pública), así que quien controle la cuenta de Capgo puede publicar código que se ejecuta en todos los móviles. Además, según su web oficial, Capgo no tiene plan gratuito permanente (prueba de 14 días y después pago por uso desde 5 $): si dejas de pagar, la app sigue funcionando con la última versión instalada, pero ya no recibe más. **Decidido para la 1.0.0:** se mantiene como está (el juego se comparte entre amigos, sin tiendas). Si algún día se reparte a más gente, lo recomendable es quitarla y repartir cada versión como APK nueva, o protegerla con verificación en dos pasos en la cuenta de Capgo. Mientras tanto, no publiques desde un equipo que no sea de confianza. Si se publica un paquete, su versión tiene que ser mayor que la 1.0.0 (por ejemplo 1.0.1) para que la APK actual lo reciba.
+
 Con el plugin `@capgo/capacitor-updater`, quien ya tenga la APK recibe cada versión nueva del juego **sin descargar nada**: la app la baja sola al abrirse. Solo hace falta repartir **una última APK** que lleve el plugin; a partir de ahí, las versiones nuevas se publican con un comando.
 
 ## Cómo le llega al jugador

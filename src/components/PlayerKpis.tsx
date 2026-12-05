@@ -67,8 +67,8 @@ export function PlayerKpis({ row, total, mine, presence, onClose }: PlayerKpisPr
   const rate = winRate(row);
   const rateText = rate === null ? '—' : `${rate.toLocaleString(localeTag(), { minimumFractionDigits: 0, maximumFractionDigits: 1 })} %`;
   return (
-    <div data-player-kpis role="dialog" aria-modal="true" aria-label={t('Estadísticas de {name}', { name: row.name })} onClick={onClose} className="fixed inset-0 z-40 flex items-center justify-center overflow-auto bg-black/70 p-4">
-      <div onClick={(event) => event.stopPropagation()} className="w-full max-w-sm rounded-2xl border border-slate-600 bg-slate-900 p-4 text-slate-100 shadow-2xl">
+    <div data-player-kpis role="dialog" aria-modal="true" aria-label={t('Estadísticas de {name}', { name: row.name })} onClick={onClose} className="fixed inset-0 z-40 flex overflow-auto bg-black/70 p-4">
+      <div onClick={(event) => event.stopPropagation()} className="m-auto w-full max-w-sm rounded-2xl border border-slate-600 bg-slate-900 p-4 text-slate-100 shadow-2xl">
         <div className="flex items-start justify-between gap-2">
           <div className="flex min-w-0 items-center gap-3">
             <UserAvatar uid={row.uid} name={row.name} onOpen={(src, name) => setZoom({ src, name })} className="h-14 w-14 ring-2 ring-slate-600" />

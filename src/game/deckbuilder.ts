@@ -1,5 +1,6 @@
-import { DECK_COMPOSITION, DECK_SIZE } from './pokemonCards.ts';
-import type { Card } from './types.ts';
+import { hasEvolution } from './evolution.ts';
+import { DECK_COMPOSITION, DECK_SIZE, pokedexId } from './pokemonCards.ts';
+import type { Ability, Card } from './types.ts';
 import { t } from '../i18n/index.ts';
 
 /** Máximo de cartas iguales (el mismo Pokémon) que puede llevar un mazo. */
@@ -129,21 +130,93 @@ export function materializeDeck(selection: DeckSelection, collection: readonly C
   });
 }
 
+/** Habilidades que perjudican a quien juega la carta (el precio de las cartas legendarias). */
+const HANDICAPS: ReadonlySet<string> = new Set(['BACKLASH', 'CLEAR_SKY', 'PHOENIX_PACT', 'RESET']);
+
 /**
- * Completa al azar los huecos que le faltan al mazo, respetando la curva y el máximo de copias. Prefiere cartas que aún no lleva
- * para que el mazo sea variado y solo repite cuando no queda otra opción. `rng` debe devolver valores en [0, 1).
+ * Valor de la habilidad de una carta para armar un mazo, en puntos de poder equivalentes. Las que afectan a muchas cartas (todo el ejército, toda la fila rival)
+ * valen más que las de un solo objetivo, y los handicaps restan.
  */
-export function autoComplete(selection: DeckSelection, collection: readonly Card[], rng: () => number = Math.random, owned?: OwnedLimits): DeckSelection {
+function abilityWorth(ability: Ability | undefined): number {
+  if (ability === undefined) return 0;
+  const { type, value } = ability;
+  switch (type) {
+    case 'GLOBAL_DEBUFF': return value * 1.8;
+    case 'GLOBAL_BUFF': return value * 1.6;
+    case 'SELF_SURGE': return value * 2;
+    case 'DRAIN': return value * 1.5;
+    case 'ROW_BLAST': return value * 1.4;
+    case 'ROW_COMMANDER':
+    case 'BLESSING': return value * 1.2;
+    case 'SMITE': return value;
+    case 'BUFF_ALLIES':
+    case 'DEBUFF_ENEMIES': return value * 0.8;
+    case 'TRANSFORM': return 1.5;
+    case 'BACKLASH': return -value * 3;
+    case 'CLEAR_SKY': return -value * 2.5;
+    case 'PHOENIX_PACT': return -4;
+    case 'RESET': return -3;
+    default: return 0;
+  }
+}
+
+/** Valor propio de una carta, sin mirar el resto del mazo: poder, habilidad y alcance de su área de influencia. */
+const baseWorth = (card: Card): number => card.power + abilityWorth(card.ability) + card.influencePattern.length * 0.35;
+
+/**
+ * Cuánto mejora el mazo `deck` si se le añade `card`: su valor propio más las sinergias con lo que ya lleva.
+ * - Afinidad de tipo: las aliadas del mismo tipo en una fila dan poder (el juego cuenta hasta 2), pero un mazo casi de un solo tipo es fácil de contrarrestar.
+ * - Habilidades variadas: repetir el mismo tipo de habilidad rinde menos que cubrir varias.
+ * - Evolución: con dos copias de un Pokémon que evoluciona se puede evolucionar sobre el tablero (+1 de poder y una forma mejor).
+ * - Una copia repetida sin evolución pierde un poco frente a una carta distinta de valor parecido.
+ * - Handicaps: más de una carta con handicap en el mismo mazo se castiga mucho (se estorban entre ellas).
+ */
+function deckWorth(card: Card, deck: DeckSelection, byId: ReadonlyMap<string, Card>): number {
+  let worth = baseWorth(card);
+  const copies = copiesOf(deck, card.id);
+  if (hasEvolution(pokedexId(card) ?? -1)) worth += copies === 1 ? 1.5 : 0.3;
+  else if (copies > 0) worth -= 0.75;
+  const risky = card.ability !== undefined && HANDICAPS.has(card.ability.type);
+  let sameType = 0;
+  let sameAbility = 0;
+  let risks = 0;
+  for (const id of deck) {
+    const other = byId.get(id);
+    if (other === undefined) continue;
+    if (card.primaryType !== undefined && other.primaryType === card.primaryType) sameType++;
+    if (card.ability !== undefined && other.ability?.type === card.ability.type) sameAbility++;
+    if (other.ability !== undefined && HANDICAPS.has(other.ability.type)) risks++;
+  }
+  worth += Math.min(sameType, 2) * 0.3 - Math.max(0, sameType - 3) * 0.4;
+  worth -= sameAbility * 0.6;
+  if (risky) worth -= risks * 6;
+  return worth;
+}
+
+/**
+ * Rellena los huecos libres del mazo con las mejores cartas de las que tienes, buscando que el conjunto esté equilibrado y tenga sinergias (ver `deckWorth`),
+ * sin importar si repite cartas (hasta `copyLimit` copias). Respeta lo que ya hay y la curva 7/5/3: puede añadir desde una carta hasta las 15.
+ * Es determinista: con el mismo mazo y la misma colección da siempre el mismo resultado (los empates se deshacen por número de Pokédex).
+ */
+export function autoComplete(selection: DeckSelection, collection: readonly Card[], owned?: OwnedLimits): DeckSelection {
   const result = [...selection];
-  for (const [costText, amount] of Object.entries(DECK_COMPOSITION)) {
-    const cost = Number(costText);
-    let missing = amount - (curveOf(result, collection)[cost] ?? 0);
-    while (missing > 0) {
-      const open = collection.filter((card) => card.cost === cost && copiesOf(result, card.id) < copyLimit(card.id, owned));
-      if (open.length === 0) break;
-      const fresh = open.filter((card) => copiesOf(result, card.id) === 0);
-      const pool = fresh.length > 0 ? fresh : open;
-      result.push(pool[Math.min(pool.length - 1, Math.floor(rng() * pool.length))].id);
+  const byId = new Map(collection.map((card) => [card.id, card]));
+  const costs = Object.keys(DECK_COMPOSITION).map(Number).sort((a, b) => b - a);
+  for (const cost of costs) {
+    let missing = (DECK_COMPOSITION[cost] ?? 0) - (curveOf(result, collection)[cost] ?? 0);
+    while (missing > 0 && result.length < DECK_SIZE) {
+      let best: Card | null = null;
+      let bestWorth = Number.NEGATIVE_INFINITY;
+      for (const card of collection) {
+        if (card.cost !== cost || copiesOf(result, card.id) >= copyLimit(card.id, owned)) continue;
+        const worth = deckWorth(card, result, byId);
+        if (worth > bestWorth || (worth === bestWorth && best !== null && Number(card.id) < Number(best.id))) {
+          best = card;
+          bestWorth = worth;
+        }
+      }
+      if (best === null) break;
+      result.push(best.id);
       missing--;
     }
   }

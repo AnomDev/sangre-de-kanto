@@ -353,7 +353,7 @@ export function Lobby({ collection, catalog = NO_CARDS, owned = NO_OWNED, myDeck
           <p className="text-xs text-slate-400">{t('Partida 1 contra 1: entra en una sala abierta, crea la tuya o usa un código.')}</p>
         </div>
         <button type="button" data-lobby-deck onClick={() => { setTrainerName(name); cancelWaiting(); onOpenDeckBuilder(); }} className="shrink-0 rounded-lg border border-slate-600 bg-slate-900 px-2.5 py-1.5 text-xs font-semibold hover:border-slate-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-white">
-          {t('▤ Mi mazo')}
+          {t('▤ Mazos')}
         </button>
         <button type="button" data-lobby-back onClick={back} className="shrink-0 rounded-lg border border-slate-600 bg-slate-900 px-2.5 py-1.5 text-xs font-semibold hover:border-slate-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-white">
           {t('Volver')}
@@ -384,7 +384,7 @@ export function Lobby({ collection, catalog = NO_CARDS, owned = NO_OWNED, myDeck
         <label htmlFor="trainer-name" className="text-xs font-semibold uppercase tracking-wider text-slate-400">{accountName === null ? t('Nombre de entrenador (opcional)') : t('Nombre de entrenador')}</label>
         <input id="trainer-name" data-trainer-name className={`${INPUT} mt-1`} value={name} maxLength={20} placeholder="Ash" autoComplete="nickname" disabled={waiting !== null || accountName !== null} readOnly={accountName !== null} onChange={(event) => setName(event.target.value)} />
         {accountName !== null && <p data-trainer-name-locked className="mt-1 text-xs text-slate-500">{t('Es el nombre de tu cuenta y no se puede cambiar.')}</p>}
-        <p className="mt-1 text-xs text-slate-500">{myDeck === null ? t('Jugarás con un mazo aleatorio de tus cartas.') : t('Jugarás con tu mazo guardado.')}</p>
+        <p className="mt-1 text-xs text-slate-500">{myDeck === null ? t('Jugarás con un mazo aleatorio de tus cartas.') : t('Jugarás con tu mazo en uso.')}</p>
       </section>
 
       {confirming !== null && (

@@ -1,3 +1,4 @@
+import { boundPicks } from '../game/bets.ts';
 import type { Bet } from '../game/bets.ts';
 import type { PlayerId } from '../game/types.ts';
 import type { BetInfo } from './lobbyModel.ts';
@@ -55,7 +56,10 @@ export type DebtAction =
 export function debtAction(info: BetInfo | null, playerId: string): DebtAction {
   if (info === null) return { kind: 'clear' };
   if (info.settlement === null) return { kind: 'keep' };
-  return info.settlement.by === playerId ? { kind: 'clear' } : { kind: 'pay', picks: info.settlement.picks };
+  if (info.settlement.by === playerId) return { kind: 'clear' };
+  // solo se paga lo que este jugador puso en juego y sin pasarse de la apuesta: una liquidación inventada no puede quitarle más
+  const owed = boundPicks(info.stakes[playerId] ?? {}, info.settlement.picks, info.bet);
+  return Object.keys(owed).length === 0 ? { kind: 'clear' } : { kind: 'pay', picks: owed };
 }
 
 /** Segundos que el rival tiene que llevar desconectado antes de poder reclamarle la victoria (para no castigar un simple recargo de página). */

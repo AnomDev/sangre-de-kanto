@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { browserStorage, claimReward, distinctOwned, loadCollection, ownedCards, saveCollection, trackProgress, withAllCards } from '../game/collection.ts';
+import { browserStorage, claimReward, distinctOwned, loadCollection, ownedCards, saveCollection, trackProgress } from '../game/collection.ts';
 import type { ClaimRequest, CollectionState, Reward } from '../game/collection.ts';
 import { scopedStorage } from '../game/cloudCollection.ts';
 import { CloudSync, isPermissionDenied } from '../game/cloudSync.ts';
@@ -11,6 +11,7 @@ import type { Picks } from '../game/bets.ts';
 import { tradeCards } from '../game/trade.ts';
 import type { TradeRequest, TradeResult } from '../game/trade.ts';
 import type { Card } from '../game/types.ts';
+import type { SavedDeck } from '../game/decks.ts';
 import { ONLINE_TIMEOUT_MS, withTimeout } from '../online/connection.ts';
 import { lazyCloud, prepareLazy } from '../online/lazyCloud.ts';
 import { lazyPack } from '../online/lazyPack.ts';
@@ -30,8 +31,8 @@ export interface CollectionApi {
   dismissNotice(): void;
   /** Guarda ahora lo pendiente en la nube. Devuelve true si la nube ya tiene la colección actual (siempre true en modo invitado). */
   flush(): Promise<boolean>;
-  /** Guarda el mazo propio en la cuenta (o lo olvida con null: se juega con un mazo aleatorio). */
-  setDeck(deck: readonly string[] | null): void;
+  /** Guarda los mazos propios y cuál se usa (`activeId`; null = ninguno, se juega con uno aleatorio). Sin mazos, lo olvida todo. */
+  setDecks(decks: readonly SavedDeck[], activeId: string | null): void;
   /** Cartas que tienes (las que se pueden meter en un mazo), en el orden de la Pokédex. Vacío sin Pokédex. */
   readonly cards: readonly Card[];
   /** Cartas distintas que tienes. */
@@ -44,8 +45,6 @@ export interface CollectionApi {
   claim(request: ClaimRequest): Reward | null;
   /** Hace un cambio en la tienda y lo guarda. Devuelve el resultado, con el motivo si no se pudo. */
   trade(request: TradeRequest): TradeResult;
-  /** Solo para la cuenta de pruebas: pone todas las cartas de la Pokédex con el máximo de copias y lo guarda. No hace nada si ya las tiene. */
-  grantAll(): void;
   /** Anota que has entrado en una sala con apuesta: si pierdes y no estás cuando el ganador elija, la deuda se cobra la próxima vez que abras el multijugador. */
   registerOwe(code: string): void;
   /** Olvida las deudas de esas salas (las ganaste, empataste, desaparecieron o caducaron). */
@@ -157,10 +156,6 @@ export function useCollection(catalog: readonly Card[] | null, uid: string | nul
     [catalog, commit],
   );
 
-  const grantAll = useCallback((): void => {
-    if (catalog !== null) commit(withAllCards(latest.current, catalog));
-  }, [catalog, commit]);
-
   const registerDebt = useCallback((code: string): void => commit(registerOwe(latest.current, code, Date.now())), [commit]);
   const clearDebt = useCallback((codes: readonly string[]): void => commit(clearOwes(latest.current, codes)), [commit]);
   const settleLoss = useCallback(
@@ -180,10 +175,11 @@ export function useCollection(catalog: readonly Card[] | null, uid: string | nul
   );
   const expiredDebts = useCallback((now: number): string[] => expiredOwes(latest.current, now), []);
   const dismissNotice = useCallback(() => setNotice(null), []);
-  const setDeck = useCallback(
-    (deck: readonly string[] | null): void => {
-      const { deck: _old, ...rest } = latest.current;
-      commit(deck === null ? rest : { ...rest, deck: [...deck] });
+  const setDecks = useCallback(
+    (decks: readonly SavedDeck[], activeId: string | null): void => {
+      const { decks: _oldDecks, activeDeck: _oldActive, ...rest } = latest.current;
+      const active = activeId !== null && decks.some((deck) => deck.id === activeId) ? activeId : null;
+      commit(decks.length === 0 ? rest : { ...rest, decks: decks.map((deck) => ({ ...deck, cards: [...deck.cards] })), ...(active === null ? {} : { activeDeck: active }) });
     },
     [commit],
   );
@@ -198,7 +194,8 @@ export function useCollection(catalog: readonly Card[] | null, uid: string | nul
       const outcome = await link.exclusive(async () => {
         const now = Date.now() + offset;
         const before = latest.current;
-        if (!unlimited && !canOpenPack(before.packAt, now)) return { kind: 'wait' as const };
+        // esta comprobación es solo una comodidad de la pantalla: quien impone las 8 horas, y la excepción de la cuenta admin, es la regla de `packAt` en database.rules.json
+        if (!canOpenPack(before.packAt, now, unlimited === true)) return { kind: 'wait' as const };
         const rolled = rollPack(before, catalog, now);
         if (rolled.cards.length === 0) return { kind: 'empty' as const };
         const packAt = await lazyPack.write(uid, rolled.state);
@@ -209,10 +206,11 @@ export function useCollection(catalog: readonly Card[] | null, uid: string | nul
       if (outcome.kind === 'empty') return { ok: false, message: t('No hay cartas para el sobre: falta la Pokédex.') };
       return { ok: true, cards: outcome.cards };
     } catch (error) {
+      if (link.accountUnreadable) return { ok: false, message: t('No se han podido leer los datos de tu cuenta, así que de momento no se pueden abrir sobres.') };
       return { ok: false, message: isPermissionDenied(error) ? t('El servidor no ha aceptado abrir el sobre. Puede que aún no toque o que falten por publicar las reglas nuevas (database.rules.json).') : t('No se pudo abrir el sobre: comprueba tu conexión e inténtalo de nuevo.') };
     }
   }, [uid, catalog, offset, adopt]);
 
   const owned = useMemo(() => ownedCards(cards, state), [cards, state]);
-  return { state, status, sync, notice, dismissNotice, flush, setDeck, cards: owned, distinct: distinctOwned(state), serverNow, openPack, claim, trade, grantAll, registerOwe: registerDebt, clearOwe: clearDebt, settleLoss, settleWin, expiredDebts };
+  return { state, status, sync, notice, dismissNotice, flush, setDecks, cards: owned, distinct: distinctOwned(state), serverNow, openPack, claim, trade, registerOwe: registerDebt, clearOwe: clearDebt, settleLoss, settleWin, expiredDebts };
 }

@@ -130,10 +130,10 @@ function Chooser({ bet, rivalName, catalog, pool, required, working, error, onSu
               <span className="max-w-full truncate text-[0.65rem] font-bold leading-tight">{card.name}</span>
               <span className="flex items-center gap-1 text-[0.6rem] text-slate-400"><Pawns cost={card.cost} /> {card.power}</span>
                 <span className="flex items-center gap-1">
-                  <button type="button" onClick={() => change(card.id, -1)} disabled={taken === 0} aria-label={t('Quitar una copia de {name}', { name: card.name })} className="h-5 w-5 rounded bg-slate-800 text-xs font-bold leading-none text-slate-200 hover:bg-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:cursor-not-allowed disabled:opacity-30">−</button>
+                  <button type="button" onClick={() => change(card.id, -1)} disabled={taken === 0} aria-label={t('Quitar una copia de {name}', { name: card.name })} className="hit-compact h-5 w-5 rounded bg-slate-800 text-xs font-bold leading-none text-slate-200 hover:bg-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:cursor-not-allowed disabled:opacity-30">−</button>
                   <span className="w-3 text-center text-xs font-bold tabular-nums text-emerald-300">{taken}</span>
                   <span data-pick-add-wrap title={blockedWhy ?? undefined} onClick={blockedWhy === null ? undefined : () => setMessage(blockedWhy)} className={blockedWhy === null ? '' : 'cursor-not-allowed'}>
-                    <button type="button" data-pick-add onClick={() => change(card.id, 1)} disabled={!addable} aria-label={hint} title={hint} className="h-5 w-5 rounded bg-emerald-600 text-xs font-bold leading-none text-white hover:bg-emerald-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:pointer-events-none disabled:opacity-30">+</button>
+                    <button type="button" data-pick-add onClick={() => change(card.id, 1)} disabled={!addable} aria-label={hint} title={hint} className="hit-compact h-5 w-5 rounded bg-emerald-600 text-xs font-bold leading-none text-white hover:bg-emerald-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:pointer-events-none disabled:opacity-30">+</button>
                   </span>
                 </span>
             </li>

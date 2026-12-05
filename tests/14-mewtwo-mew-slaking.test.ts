@@ -175,7 +175,7 @@ test('MAZO: Mewtwo es única (una copia aunque tengas más) y las demás siguen 
   const second = canAdd(['150'], mewtwo, catalog, rich);
   assert.ok(!second.ok && second.reason === 'MAX_COPIES' && /única/.test(second.message), JSON.stringify(second));
   assert.deepEqual(addCard(['150'], mewtwo, catalog, rich), ['150']);
-  const twice = validateDeck([...autoComplete(['150'], catalog, seededRng(5), rich).filter((id) => id !== '150'), '150', '150'], catalog, rich);
+  const twice = validateDeck([...autoComplete(['150'], catalog, rich).filter((id) => id !== '150'), '150', '150'], catalog, rich);
   assert.ok(twice.some((problem) => /única/.test(problem)), twice.join(' | '));
 });
 
@@ -183,7 +183,7 @@ test('MAZO: el autocompletado nunca mete dos Mewtwo (300 colecciones con Mewtwo)
   const rng = seededRng(142);
   for (let index = 0; index < 300; index++) {
     const owned = { ...randomOwned(rng, 120), '150': 1 + Math.floor(rng() * 5) };
-    const deck = autoComplete(['150'], catalog, rng, owned);
+    const deck = autoComplete(['150'], catalog, owned);
     assert.equal(deck.filter((id) => id === '150').length, 1, `colección ${index}`);
     assert.deepEqual(validateDeck(deck, catalog, owned), []);
   }
@@ -193,10 +193,10 @@ test('DITTO copiando a Mewtwo hereda su handicap y no se salta nada: pierde 1 de
   const ditto = byNumber(132);
   const state = createGame({ hands: { P1: [ditto], AI: [] }, firstPlayer: 'P1' });
   const board = state.board.map((row) => row.slice());
-  board[1][0] = { owner: 'P1', pawns: 1, card: null };
+  board[1][0] = { owner: 'P1', pawns: 2, card: null };
   board[0][0] = held('P1', plain('arriba', 4));
-  board[2][4] = held('AI', mewtwo);
-  const result = playCard({ ...state, board }, ditto.id, 1, 0, { row: 2, col: 4 });
+  board[1][4] = held('AI', mewtwo);
+  const result = playCard({ ...state, board }, ditto.id, 1, 0, { row: 1, col: 4 });
   assert.ok(result.ok);
   assert.equal(power(result.state, 1, 0), mewtwo.power - 1);
   assert.equal(power(result.state, 0, 0), 3, 'su carta de otra fila pierde 1 como con un Mewtwo de verdad');

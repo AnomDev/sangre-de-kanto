@@ -1,5 +1,5 @@
 import { useEffect, useSyncExternalStore } from 'react';
-import { getVolume, isMuted, setMuted, setVolume, subscribeMuted } from '../audio/engine.ts';
+import { getVolume, isMusicMuted, isMuted, setMusicMuted, setMuted, setVolume, subscribeMuted } from '../audio/engine.ts';
 import { playSfx } from '../audio/sfx.ts';
 import { LANGUAGES, setLanguage, t } from '../i18n/index.ts';
 import { useLanguage } from '../i18n/useLanguage.ts';
@@ -7,15 +7,18 @@ import { useBackHandler } from '../navigation/useBackHandler.ts';
 
 interface SettingsProps {
   readonly onClose: () => void;
+  /** Abre el tutorial del Profesor Oak (ausente = no hay tutorial en esta versión y no se ofrece el botón). */
+  readonly onOpenTutorial?: (() => void) | undefined;
 }
 
 /** Volumen al que vuelve el sonido si se reactiva estando a cero. */
 const DEFAULT_VOLUME = 0.5;
 
-/** Ajustes del juego: el idioma de la interfaz (español o inglés) y el sonido (silenciar y volumen). Se recuerdan en este dispositivo. */
-export function Settings({ onClose }: SettingsProps) {
+/** Ajustes del juego: el idioma de la interfaz (español o inglés), el sonido (silenciar y volumen) y repetir el tutorial. Se recuerdan en este dispositivo. */
+export function Settings({ onClose, onOpenTutorial }: SettingsProps) {
   const language = useLanguage();
   const muted = useSyncExternalStore(subscribeMuted, isMuted, () => false);
+  const musicMuted = useSyncExternalStore(subscribeMuted, isMusicMuted, () => false);
   const volume = useSyncExternalStore(subscribeMuted, getVolume, () => 1);
   const shown = muted ? 0 : Math.round(volume * 100);
   useBackHandler(true, onClose);
@@ -44,7 +47,7 @@ export function Settings({ onClose }: SettingsProps) {
 
   return (
     <div data-settings role="dialog" aria-modal="true" aria-label={t('Ajustes')} onClick={onClose} className="fixed inset-0 z-40 flex items-center justify-center bg-black/70 p-4">
-      <div onClick={(event) => event.stopPropagation()} className="w-full max-w-sm rounded-2xl border border-slate-600 bg-slate-900 p-4 text-slate-100 shadow-2xl">
+      <div onClick={(event) => event.stopPropagation()} className="max-h-[calc(100dvh-2rem)] w-full max-w-sm overflow-y-auto rounded-2xl border border-slate-600 bg-slate-900 p-4 text-slate-100 shadow-2xl">
         <div className="mb-3 flex items-center justify-between gap-2">
           <h2 className="text-lg font-extrabold">{t('Ajustes')}</h2>
           <button type="button" data-settings-close onClick={onClose} aria-label={t('Cerrar')} className="rounded px-2 text-xl font-bold leading-none text-slate-300 hover:bg-white/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-white">
@@ -102,6 +105,37 @@ export function Settings({ onClose }: SettingsProps) {
           <span data-settings-volume-value className="w-11 shrink-0 text-right text-xs font-bold tabular-nums text-slate-300">{shown} %</span>
         </div>
         <p className="mt-2 text-xs text-slate-400">{t('El volumen se recuerda en este dispositivo. También puedes silenciar con la tecla M.')}</p>
+
+        <button
+          type="button"
+          role="switch"
+          aria-checked={!musicMuted}
+          data-settings-music
+          onClick={() => {
+            setMusicMuted(!musicMuted);
+            if (musicMuted) playSfx('select');
+          }}
+          className="mt-3 flex w-full items-center justify-between gap-3 rounded-lg border border-slate-600 bg-slate-950 px-3 py-2 text-left text-sm font-bold text-slate-200 hover:border-slate-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
+        >
+          <span>{t('Música de fondo')}</span>
+          <span data-settings-music-state className={`rounded px-2 py-0.5 text-xs font-extrabold uppercase ${musicMuted ? 'bg-slate-700 text-slate-300' : 'bg-sky-400 text-sky-950'}`}>{musicMuted ? t('No') : t('Sí')}</span>
+        </button>
+        <p className="mt-2 text-xs text-slate-400">{t('Si la apagas, los efectos y los gritos de los Pokémon siguen sonando.')}</p>
+
+        {onOpenTutorial !== undefined && (
+          <>
+            <p className="mb-1.5 mt-4 text-[0.7rem] font-semibold uppercase tracking-wider text-slate-400">{t('Tutorial')}</p>
+            <button
+              type="button"
+              data-settings-tutorial
+              onClick={onOpenTutorial}
+              className="w-full rounded-lg border border-amber-300/70 bg-amber-950/30 px-3 py-2 text-left text-sm font-bold text-amber-100 hover:border-amber-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
+            >
+              {t('Repetir el tutorial')}
+            </button>
+            <p className="mt-2 text-xs text-slate-400">{t('Aprende a jugar en dos minutos con el Profesor Oak.')}</p>
+          </>
+        )}
       </div>
     </div>
   );

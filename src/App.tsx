@@ -4,6 +4,7 @@ import { InviteToast } from './components/InviteToast.tsx';
 import { ReplyToast } from './components/ReplyToast.tsx';
 import { MainMenu } from './components/MainMenu.tsx';
 import { Splash } from './components/Splash.tsx';
+import { Tutorial } from './components/Tutorial.tsx';
 import { createMatch } from './game/gameEngine.ts';
 import { DECK_COMPOSITION, buildPokemonDeck } from './game/pokemonCards.ts';
 import { aiMistakeRate, aiPool } from './game/drops.ts';
@@ -13,8 +14,11 @@ import { isTestAccount } from './game/collection.ts';
 import type { ClaimRequest, Reward } from './game/collection.ts';
 import { embeddedPokedex } from './game/embeddedPokedex.ts';
 import { setEvolutionCatalog } from './game/evolution.ts';
-import { clearSavedDeck, isDeckComplete, loadSavedDeck, materializeDeck } from './game/deckbuilder.ts';
+import { clearSavedDeck, loadSavedDeck, materializeDeck } from './game/deckbuilder.ts';
 import type { DeckSelection } from './game/deckbuilder.ts';
+import { EMPTY_BOOK, activeDeckCards, addDeck, findDeck } from './game/decks.ts';
+import type { DeckBook } from './game/decks.ts';
+import { canBuildTutorial, hasSeenTutorial, markTutorialOffered, markTutorialSeen, wasTutorialOffered } from './game/tutorial.ts';
 import type { Card } from './game/types.ts';
 import { useAuth } from './hooks/useAuth.ts';
 import { useCollection } from './hooks/useCollection.ts';
@@ -65,14 +69,13 @@ interface DuelProps {
   readonly policyBlocked: boolean;
   /** Mazo propio del jugador (lista de números de Pokédex), o null para jugar con uno aleatorio. */
   readonly myDeck: DeckSelection | null;
-  readonly onOpenDeckBuilder: (() => void) | undefined;
   readonly onExit: () => void;
 }
 
 const newGameKey = (): string => `ai:${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
 
 /** Partida contra la IA. */
-function Duel({ collection, playerCards, distinct, claim, policyBlocked, myDeck, onOpenDeckBuilder, onExit }: DuelProps) {
+function Duel({ collection, playerCards, distinct, claim, policyBlocked, myDeck, onExit }: DuelProps) {
   const makeGame = useCallback(
     () =>
       collection === null
@@ -105,7 +108,7 @@ function Duel({ collection, playerCards, distinct, claim, policyBlocked, myDeck,
     </>
   );
 
-  return <DuelScreen duel={duel} onRestart={restart} notices={notices} onOpenDeckBuilder={onOpenDeckBuilder} deckIsCustom={myDeck !== null} onExit={onExit} reward={reward} />;
+  return <DuelScreen duel={duel} onRestart={restart} notices={notices} onExit={onExit} reward={reward} />;
 }
 
 /** Caché antigua de la Pokédex descargada de PokéAPI: ya no se usa (las cartas vienen en el propio juego) y se borra para liberar espacio. */
@@ -176,7 +179,7 @@ export default function App() {
   );
 }
 
-type Screen = 'menu' | 'ai' | 'online' | 'shop' | 'ranking' | 'friends' | 'pack';
+type Screen = 'menu' | 'ai' | 'online' | 'shop' | 'ranking' | 'friends' | 'pack' | 'tutorial';
 
 /** Lo que la pantalla de cuenta necesita saber del jugador para enseñar sus estadísticas (se fija al abrirla: la partida no corre mientras tanto). */
 interface AccountProfile {
@@ -202,6 +205,7 @@ function Game({ collection, policyBlocked, uid, email, accountsAvailable, startS
   setEvolutionCatalog(collection);
   const coll = useCollection(collection, uid);
   const profile = useProfile(uid, coll.state, coll.status === 'ready');
+  const unlimitedPacks = uid !== null && profile.status === 'ready' && isTestAccount(profile.name);
   const friends = useFriends(uid, profile.status === 'ready' && profile.name !== null && isOnlineAvailable());
   const avatarApi = useAvatar(uid);
   const [joinCode, setJoinCode] = useState<string | null>(null);
@@ -218,20 +222,30 @@ function Game({ collection, policyBlocked, uid, email, accountsAvailable, startS
     }
     if (fresh) playSfx('newcard');
   }, [friendInvites]);
-  const savedDeck: DeckSelection | null = coll.state.deck ?? null;
-  const myDeck = useMemo(() => (savedDeck !== null && collection !== null && isDeckComplete(savedDeck, collection, coll.state.owned) ? savedDeck : null), [savedDeck, collection, coll.state.owned]);
-  const { status: collStatus, setDeck: storeDeck } = coll;
+  const book = useMemo<DeckBook>(() => ({ decks: coll.state.decks ?? [], activeId: coll.state.activeDeck ?? null }), [coll.state.decks, coll.state.activeDeck]);
+  const myDeck = useMemo(() => (collection === null ? null : activeDeckCards(book, collection, coll.state.owned)), [book, collection, coll.state.owned]);
+  const activeDeck = findDeck(book, book.activeId);
+  const { status: collStatus, setDecks: storeDecks } = coll;
   const owned = coll.state.owned;
   useEffect(() => {
-    // el mazo de antes se guardaba solo en este navegador: la primera vez que se abre con la colección lista pasa a la cuenta
-    if (collection === null || collStatus !== 'ready' || savedDeck !== null) return;
+    // el mazo de antes se guardaba solo en este navegador: la primera vez que se abre con la colección lista pasa a la cuenta como el primer mazo
+    if (collection === null || collStatus !== 'ready' || book.decks.length > 0) return;
     const legacy = loadSavedDeck(collection, undefined, owned);
-    if (legacy !== null) storeDeck(legacy);
+    const created = legacy === null ? null : addDeck(EMPTY_BOOK, legacy);
+    if (created !== null) storeDecks(created.book.decks, created.id);
     clearSavedDeck();
-  }, [collection, collStatus, savedDeck, owned, storeDeck]);
+  }, [collection, collStatus, book, owned, storeDecks]);
   const [building, setBuilding] = useState(false);
   const [round, setRound] = useState(0);
-  const [screen, setScreen] = useState<Screen>(startScreen === 'online' && uid === null ? 'menu' : startScreen);
+  const canTutorial = useMemo(() => collection !== null && canBuildTutorial(collection), [collection]);
+  const [screen, setScreen] = useState<Screen>(() => {
+    // la primera vez que se abre el juego se empieza por el tutorial; después, desde Ajustes
+    if (startScreen === 'menu' && canTutorial && !wasTutorialOffered() && !hasSeenTutorial()) return 'tutorial';
+    return startScreen === 'online' && uid === null ? 'menu' : startScreen;
+  });
+  useEffect(() => {
+    if (screen === 'tutorial') markTutorialOffered();
+  }, [screen]);
   const openDeckBuilder = collection === null ? undefined : () => setBuilding(true);
   const toMenu = useCallback(() => setScreen('menu'), []);
   const [naming, setNaming] = useState(false);
@@ -239,10 +253,6 @@ function Game({ collection, policyBlocked, uid, email, accountsAvailable, startS
   const [menuNotice, setMenuNotice] = useState<string | null>(null);
   const canChooseName = uid !== null && profile.status === 'ready' && profile.name === null;
   const { status: profileStatus, name: profileName, error: profileError } = profile;
-  const { grantAll } = coll;
-  useEffect(() => {
-    if (uid !== null && collStatus === 'ready' && isTestAccount(profileName)) grantAll();
-  }, [uid, collStatus, profileName, owned, grantAll]);
   const awaitingName = screen === 'online' && uid !== null && profileName === null;
   useEffect(() => {
     if (!awaitingName) return;
@@ -332,19 +342,9 @@ function Game({ collection, policyBlocked, uid, email, accountsAvailable, startS
         <DeckBuilder
         collection={collection}
         owned={coll.state.owned}
-        initial={myDeck ?? []}
+        book={book}
+        onSave={(next) => storeDecks(next.decks, next.activeId)}
         onClose={() => setBuilding(false)}
-        onRandom={() => {
-          clearSavedDeck();
-          storeDeck(null);
-          setBuilding(false);
-          setRound((value) => value + 1);
-        }}
-        onPlay={(selection) => {
-          if (isDeckComplete(selection, collection, coll.state.owned)) storeDeck(selection);
-          setBuilding(false);
-          setRound((value) => value + 1);
-        }}
       />
       </Suspense>
     );
@@ -353,7 +353,7 @@ function Game({ collection, policyBlocked, uid, email, accountsAvailable, startS
     return (
       <>
         <Suspense fallback={<ScreenLoading />}>
-          <PackOpening onOpen={() => coll.openPack(isTestAccount(profileName))} onClose={toMenu} />
+          <PackOpening onOpen={() => coll.openPack(unlimitedPacks)} onClose={toMenu} />
         </Suspense>
         {replyToast}
       </>
@@ -363,7 +363,7 @@ function Game({ collection, policyBlocked, uid, email, accountsAvailable, startS
     return (
       <>
         <Suspense fallback={<ScreenLoading />}>
-          <Shop collection={collection} owned={coll.state.owned} deck={myDeck} onTrade={coll.trade} onClose={toMenu} />
+          <Shop collection={collection} owned={coll.state.owned} coins={coll.state.coins ?? 0} deck={myDeck} onTrade={coll.trade} onClose={toMenu} />
         </Suspense>
         {toast}
         {replyToast}
@@ -392,10 +392,17 @@ function Game({ collection, policyBlocked, uid, email, accountsAvailable, startS
       </>
     );
   }
+  if (screen === 'tutorial' && collection !== null && canTutorial) {
+    const leaveTutorial = (markSeen: boolean): void => {
+      if (markSeen) markTutorialSeen();
+      toMenu();
+    };
+    return <Tutorial catalog={collection} askToHide={!hasSeenTutorial()} onExit={leaveTutorial} />;
+  }
   if (screen === 'ai') {
     return (
       <>
-        <Duel key={round} collection={collection} playerCards={coll.cards} distinct={coll.distinct} claim={coll.claim} policyBlocked={policyBlocked} myDeck={myDeck} onOpenDeckBuilder={openDeckBuilder} onExit={toMenu} />
+        <Duel key={round} collection={collection} playerCards={coll.cards} distinct={coll.distinct} claim={coll.claim} policyBlocked={policyBlocked} myDeck={myDeck} onExit={toMenu} />
         {toast}
         {replyToast}
       </>
@@ -418,6 +425,7 @@ function Game({ collection, policyBlocked, uid, email, accountsAvailable, startS
         hasCollection={collection !== null}
         onlineConfigured={isOnlineAvailable()}
         deckIsCustom={myDeck !== null}
+        {...(activeDeck === undefined ? {} : { deckName: activeDeck.name, deckBroken: myDeck === null })}
         collectionProgress={collection === null ? undefined : { owned: coll.distinct, total: collection.length }}
         {...(accountsAvailable && collection !== null ? { account: { email: uid === null ? null : email ?? '', sync: coll.sync }, onOpenAccount: () => onOpenAccount('menu', null, { stats: coll.state.stats, owned: coll.state.owned, catalog: collection }), avatar: avatarApi.avatar, onChangeAvatar: avatarApi.change, onRemoveAvatar: avatarApi.remove, profile: { stats: coll.state.stats, owned: coll.state.owned, catalog: collection } } : {})}
         notice={menuNotice ?? coll.notice}
@@ -427,6 +435,7 @@ function Game({ collection, policyBlocked, uid, email, accountsAvailable, startS
         }}
         onPlayAi={() => setScreen('ai')}
         onPlayOnline={playOnline}
+        onOpenTutorial={canTutorial ? () => setScreen('tutorial') : undefined}
         onOpenDeckBuilder={openDeckBuilder}
         onOpenShop={collection === null ? undefined : () => setScreen('shop')}
         trainerName={uid === null || profile.status !== 'ready' ? undefined : profile.name}
@@ -434,7 +443,7 @@ function Game({ collection, policyBlocked, uid, email, accountsAvailable, startS
         onOpenRanking={accountsAvailable && collection !== null ? openRanking : undefined}
         onOpenFriends={accountsAvailable && collection !== null && isOnlineAvailable() ? openFriends : undefined}
         friendsAlerts={friendsAlerts}
-        pack={accountsAvailable && collection !== null ? { signedIn: uid !== null, packAt: coll.state.packAt, unlimited: isTestAccount(profileName), serverNow: coll.serverNow, onOpen: openPack } : undefined}
+        pack={accountsAvailable && collection !== null ? { signedIn: uid !== null, packAt: coll.state.packAt, serverNow: coll.serverNow, onOpen: openPack, ...(unlimitedPacks ? { unlimited: true } : {}) } : undefined}
       />
       {nameDialog}
       {toast}

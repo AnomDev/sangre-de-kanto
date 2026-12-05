@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { requiredPicks, validatePicks } from '../game/bets.ts';
+import { boundPicks, pickCount, requiredPicks, validatePicks } from '../game/bets.ts';
 import type { Bet, Owned, Picks } from '../game/bets.ts';
 import type { Card, PlayerId } from '../game/types.ts';
 import type { CollectionApi } from './useCollection.ts';
-import { betPhase } from '../online/betFlow.ts';
+import { betOutcome, betPhase } from '../online/betFlow.ts';
 import type { BetPhase } from '../online/betFlow.ts';
 import type { BetInfo } from '../online/lobbyModel.ts';
 import { watchBetInfo, writeSettlement } from '../online/rooms.ts';
@@ -63,15 +63,24 @@ export function useBetSettlement({ code, playerId, rivalId, gameWinner, catalog,
   }, [phase, code]);
 
   useEffect(() => {
-    if (phase !== 'done' || settled === null) return;
-    if (settled.by === playerId) {
-      api.current.settleWin(code, settled.picks);
+    if (phase !== 'done' || settled === null || info === null) return;
+    const outcome = betOutcome({ bet, playerId, rivalId, gameWinner, info });
+    if (outcome === 'won' && settled.by === playerId) {
+      // el ganador solo cobra cartas que el rival puso en juego, sin pasarse de la apuesta
+      const won: Picks = rivalId === null ? {} : boundPicks(info.stakes[rivalId] ?? {}, settled.picks, bet);
+      if (pickCount(won) > 0) api.current.settleWin(code, won);
       api.current.clearOwe([code]);
-    } else {
-      const result = api.current.settleLoss(code, settled.picks);
+    } else if (outcome === 'lost' && rivalId !== null && settled.by === rivalId) {
+      // el perdedor solo paga lo que él puso en juego y lo que le cobra su rival, nunca una liquidación de otro origen
+      const owed: Picks = boundPicks(info.stakes[playerId] ?? {}, settled.picks, bet);
+      if (pickCount(owed) === 0) {
+        api.current.clearOwe([code]);
+        return;
+      }
+      const result = api.current.settleLoss(code, owed);
       setGiven((previous) => (previous !== null && Object.keys(previous).length > 0 ? previous : result));
     }
-  }, [phase, settled, playerId, code]);
+  }, [phase, settled, info, bet, playerId, rivalId, gameWinner, code]);
 
   const pool = rivalId === null || info === null ? null : (info.stakes[rivalId] ?? null);
   const required = useMemo(() => (pool === null ? 0 : requiredPicks(pool, catalog, bet, false)), [pool, catalog, bet]);

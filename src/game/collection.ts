@@ -1,10 +1,12 @@
 import { DROP_CONFIG, STARTER_COLLECTION, NO_PITY, advancePity, rollDrop } from './drops.ts';
 import { canFieldDeck } from './deckbuilder.ts';
-import { DECK_SIZE } from './pokemonCards.ts';
+import { deckBookFields, parseDeckBook } from './decks.ts';
+import type { SavedDeck } from './decks.ts';
 import type { DropResult, Outcome, OwnedCounts, Pity } from './drops.ts';
 import type { Owe } from './bets.ts';
 import { recordMatch, sanitizeStats } from './stats.ts';
 import type { MatchSummary, PlayerStats } from './stats.ts';
+import { MAX_COINS, rollPayout } from './wallet.ts';
 import type { Card } from './types.ts';
 
 export const COLLECTION_STORAGE_KEY = 'sangre_de_kanto_coleccion_v1';
@@ -15,19 +17,17 @@ const STORAGE_VERSION = 1;
  */
 export const MAX_OWNED_COPIES = 99;
 
-/** Cuenta de pruebas: al iniciar sesión con este nombre de entrenador se le dan todas las cartas con el máximo de copias. */
+/**
+ * Cuenta reservada `admin`. No sale en el ranking y es la única que abre sobres sin esperar las 8 horas. No se confía en el nombre por sí solo (antes bastaba con registrarlo el primero para
+ * tener privilegios): lo que lo garantiza es la regla de `packAt` en `database.rules.json`, que mira a quién pertenece `names/admin`, un dato que nadie puede cambiar una vez reservado.
+ */
 export const TEST_ACCOUNT_NAME = 'admin';
 
-/** Si ese nombre de entrenador es el de la cuenta de pruebas (sin distinguir mayúsculas). */
-export const isTestAccount = (name: string | null): boolean => name !== null && name.trim().toLowerCase() === TEST_ACCOUNT_NAME;
+/** Longitud máxima de la clave que identifica una partida premiada (la misma que se acepta al leer lo guardado). */
+export const MAX_CLAIM_KEY = 40;
 
-/** Todas las cartas del catálogo con `MAX_OWNED_COPIES` copias. Devuelve la misma colección si ya las tiene, para no provocar guardados de más. */
-export function withAllCards(state: CollectionState, catalog: readonly Card[]): CollectionState {
-  if (catalog.every((card) => state.owned[card.id] === MAX_OWNED_COPIES)) return state;
-  const owned: Record<string, number> = { ...state.owned };
-  for (const card of catalog) owned[card.id] = MAX_OWNED_COPIES;
-  return trackProgress(state, { ...state, owned });
-}
+/** Si ese nombre de entrenador es el reservado `admin` (sin distinguir mayúsculas). */
+export const isTestAccount = (name: string | null): boolean => name !== null && name.trim().toLowerCase() === TEST_ACCOUNT_NAME;
 
 /** Subconjunto de `Storage` que usa la colección (permite probarla sin navegador). */
 export interface CollectionStorage {
@@ -47,18 +47,22 @@ export interface CollectionState {
   readonly owes?: readonly Owe[];
   /** Estadísticas del jugador (partidas, victorias, cartas más usadas...). Ausentes hasta la primera partida registrada. */
   readonly stats?: PlayerStats;
-  /** Mazo propio del jugador (números de Pokédex, con repeticiones). Ausente = juega con un mazo aleatorio. Viaja con la cuenta. */
-  readonly deck?: readonly string[];
+  /** Mazos propios del jugador (hasta `MAX_DECKS`). Ausente = no ha creado ninguno y juega con un mazo aleatorio. Viajan con la cuenta. */
+  readonly decks?: readonly SavedDeck[];
+  /** Identificador del mazo con el que juega (uno de `decks`). Ausente = ninguno: se juega con un mazo aleatorio. */
+  readonly activeDeck?: string;
   /** Números de Pokédex de todas las cartas que has tenido alguna vez (aunque las hayas cambiado o perdido). Ausente en cuentas antiguas: se toma lo que tienes. */
   readonly seen?: readonly string[];
   /** Euros gastados en la tienda de trueque (lo que costó todo lo que has comprado). Ausente hasta el primer cambio. */
   readonly spent?: number;
+  /** Dinero (euros) que llevas encima: lo que dan las partidas contra la IA y se gasta en El Rastro. Ausente = 0. */
+  readonly coins?: number;
   /** Hora del SERVIDOR (ms) a la que se abrió el último sobre diario. Ausente = todavía no has abierto ninguno. Solo existe en cuentas. */
   readonly packAt?: number;
 }
 
-/** Lo que se guarda del mazo propio (nada si no hay), igual en el navegador y en la nube. */
-export const deckField = (state: CollectionState): { readonly deck?: readonly string[] } => (state.deck === undefined ? {} : { deck: state.deck });
+/** Lo que se guarda de los mazos propios (nada si no hay), igual en el navegador y en la nube. */
+export const deckField = (state: CollectionState): { readonly decks?: readonly SavedDeck[]; readonly activeDeck?: string } => deckBookFields({ decks: state.decks ?? [], activeId: state.activeDeck ?? null });
 
 /** Tope de una hora de servidor válida (año 2200): evita números imposibles en datos manipulados. */
 export const MAX_PACK_AT = 7_258_118_400_000;
@@ -66,10 +70,11 @@ export const MAX_PACK_AT = 7_258_118_400_000;
 /** Tope de lo que se anota como gastado (no es una regla de juego: evita números imposibles en datos manipulados). */
 export const MAX_SPENT = 100_000_000;
 
-/** Lo que se guarda de las cartas que has tenido y de lo gastado en trueques (nada si no hay), igual en el navegador y en la nube. Las cartas van como mapa de bits. */
-export const progressFields = (state: CollectionState): { readonly seen?: string; readonly spent?: number } => ({
+/** Lo que se guarda de las cartas que has tenido, de lo gastado en trueques y del dinero (nada si no hay), igual en el navegador y en la nube. Las cartas van como mapa de bits. */
+export const progressFields = (state: CollectionState): { readonly seen?: string; readonly spent?: number; readonly coins?: number } => ({
   ...(state.seen === undefined || state.seen.length === 0 ? {} : { seen: encodeSeen(state.seen) }),
   ...(state.spent === undefined || state.spent <= 0 ? {} : { spent: state.spent }),
+  ...(state.coins === undefined || state.coins <= 0 ? {} : { coins: state.coins }),
 });
 
 const byPokedexNumber = (a: string, b: string): number => Number(a) - Number(b);
@@ -124,11 +129,11 @@ export interface ClaimRequest {
   readonly match?: MatchSummary;
 }
 
-/** Lo que se le cuenta al jugador al acabar la partida. */
+/** Lo que se le cuenta al jugador al acabar la partida. `coins` es el dinero que ha dado (ausente = esta vez nada). */
 export type Reward =
-  | { readonly kind: 'card'; readonly drop: DropResult }
+  | { readonly kind: 'card'; readonly drop: DropResult; readonly coins?: number }
   | { readonly kind: 'online'; readonly outcome: Outcome }
-  | { readonly kind: 'none'; readonly outcome: Outcome };
+  | { readonly kind: 'none'; readonly outcome: Outcome; readonly coins?: number };
 
 export interface ClaimOptions {
   readonly rng?: () => number;
@@ -170,21 +175,22 @@ export function parseCollection(raw: string | null, catalog: readonly Card[]): C
     const { uncommon, rare } = parsed.pity;
     const { day, drops } = parsed.online;
     if (!isCount(uncommon, 1000) || !isCount(rare, 1000) || typeof day !== 'string' || day.length > 10 || typeof drops !== 'number' || !Number.isInteger(drops) || drops < 0 || drops > 1000) return null;
-    const claimed = Array.isArray(parsed.claimed) ? parsed.claimed.filter((key): key is string => typeof key === 'string' && key.length <= 40).slice(-DROP_CONFIG.rememberedClaims) : [];
+    const claimed = Array.isArray(parsed.claimed) ? parsed.claimed.filter((key): key is string => typeof key === 'string' && key.length <= MAX_CLAIM_KEY).slice(-DROP_CONFIG.rememberedClaims) : [];
     if (!canFieldDeck(owned, catalog)) return null;
     const owes = Array.isArray(parsed.owes)
       ? parsed.owes.filter((owe): owe is Owe => isRecord(owe) && typeof owe.code === 'string' && owe.code.length <= 8 && typeof owe.at === 'number' && Number.isFinite(owe.at)).slice(-10)
       : [];
     const stats = sanitizeStats(parsed.stats, known);
-    const deck = Array.isArray(parsed.deck) && parsed.deck.length === DECK_SIZE && parsed.deck.every((id) => typeof id === 'string' && known.has(id)) ? (parsed.deck as string[]) : undefined;
+    const book = parseDeckBook(parsed.decks, parsed.activeDeck, parsed.deck, known);
     const seen = typeof parsed.seen === 'string'
       ? decodeSeen(parsed.seen, known)
       : Array.isArray(parsed.seen)
         ? [...new Set(parsed.seen.filter((id): id is string => typeof id === 'string' && known.has(id)))].sort(byPokedexNumber)
         : [];
     const spent = typeof parsed.spent === 'number' && Number.isInteger(parsed.spent) && parsed.spent > 0 ? Math.min(parsed.spent, MAX_SPENT) : 0;
+    const coins = typeof parsed.coins === 'number' && Number.isInteger(parsed.coins) && parsed.coins > 0 ? Math.min(parsed.coins, MAX_COINS) : 0;
     const packAt = typeof parsed.packAt === 'number' && Number.isInteger(parsed.packAt) && parsed.packAt > 0 && parsed.packAt < MAX_PACK_AT ? parsed.packAt : 0;
-    return { owned, pity: { uncommon, rare }, online: { day, drops }, claimed, ...(owes.length === 0 ? {} : { owes }), ...(stats === undefined ? {} : { stats }), ...(deck === undefined ? {} : { deck }), ...(seen.length === 0 ? {} : { seen }), ...(spent === 0 ? {} : { spent }), ...(packAt === 0 ? {} : { packAt }) };
+    return { owned, pity: { uncommon, rare }, online: { day, drops }, claimed, ...(owes.length === 0 ? {} : { owes }), ...(stats === undefined ? {} : { stats }), ...(book.decks.length === 0 ? {} : { decks: book.decks, ...(book.activeId === null ? {} : { activeDeck: book.activeId }) }), ...(seen.length === 0 ? {} : { seen }), ...(spent === 0 ? {} : { spent }), ...(coins === 0 ? {} : { coins }), ...(packAt === 0 ? {} : { packAt }) };
   } catch {
     return null;
   }
@@ -221,33 +227,47 @@ export function saveCollection(state: CollectionState, storage: CollectionStorag
 }
 
 /**
- * Resuelve el premio de una partida terminada. Solo las victorias contra la IA dan carta; cualquier resultado contra la IA suma al contador de garantía.
- * Las partidas online (contra otra persona) no dan carta ni mueven la garantía, para que no se puedan fabricar premios con varias cuentas; sí cuentan en las
+ * Resuelve el premio de una partida terminada. Solo las victorias contra la IA dan carta; cualquier resultado contra la IA suma al contador de garantía y puede
+ * dar dinero (ver `WALLET_CONFIG`; hace falta el marcador de la partida para calcularlo).
+ * Las partidas online (contra otra persona) no dan carta, dinero ni mueven la garantía, para que no se puedan fabricar premios con varias cuentas; sí cuentan en las
  * estadísticas y el ranking. Una partida (`key`) ya premiada no vuelve a dar nada ni cambia el estado.
  */
 export function claimReward(state: CollectionState, catalog: readonly Card[], request: ClaimRequest, options: ClaimOptions = {}): { readonly state: CollectionState; readonly reward: Reward | null } {
+  // una clave que parseCollection descartaría al recargar (de más de 40 caracteres o vacía) no se podría recordar: la misma partida se premiaría otra vez
+  if (typeof request.key !== 'string' || request.key === '' || request.key.length > MAX_CLAIM_KEY) return { state, reward: null };
   if (state.claimed.includes(request.key)) return { state, reward: null };
   const today = options.today ?? dayKey();
   const online = state.online.day === today ? state.online : { day: today, drops: 0 };
   const claimed = [...state.claimed, request.key].slice(-DROP_CONFIG.rememberedClaims);
   const counted: CollectionState =
     request.match === undefined ? state : { ...state, stats: recordMatch(state.stats, { ...request.match, at: options.now ?? Date.now(), mode: request.mode, outcome: request.outcome }) };
+  /** El dinero se tira siempre DESPUÉS de la carta, para que la carta que cae no dependa de si hay dinero. */
+  const payout = (): number => (request.match === undefined ? 0 : rollPayout({ outcome: request.outcome, turns: request.match.turns ?? 0, mine: request.match.mine, rival: request.match.rival }, options.rng));
+  const withCoins = (next: CollectionState, coins: number): CollectionState => (coins <= 0 ? next : { ...next, coins: Math.min(MAX_COINS, (next.coins ?? 0) + coins) });
 
   if (request.mode === 'online') {
     return { state: { ...counted, online, claimed }, reward: { kind: 'online', outcome: request.outcome } };
   }
   if (request.outcome !== 'win') {
-    return { state: { ...counted, pity: advancePity(state.pity, request.outcome, null), online, claimed }, reward: { kind: 'none', outcome: request.outcome } };
+    const coins = payout();
+    return { state: withCoins({ ...counted, pity: advancePity(state.pity, request.outcome, null), online, claimed }, coins), reward: { kind: 'none', outcome: request.outcome, ...(coins > 0 ? { coins } : {}) } };
   }
   const rolled = rollDrop(catalog, state.owned, state.pity, options.rng);
-  if (rolled === null) return { state: { ...counted, online, claimed }, reward: { kind: 'none', outcome: 'win' } };
+  if (rolled === null) {
+    const coins = payout();
+    return { state: withCoins({ ...counted, online, claimed }, coins), reward: { kind: 'none', outcome: 'win', ...(coins > 0 ? { coins } : {}) } };
+  }
   const copies = Math.min(MAX_OWNED_COPIES, (state.owned[rolled.card.id] ?? 0) + 1);
-  const next: CollectionState = {
-    ...counted,
-    owned: { ...state.owned, [rolled.card.id]: copies },
-    pity: advancePity(state.pity, 'win', rolled.card),
-    online,
-    claimed,
-  };
-  return { state: next, reward: { kind: 'card', drop: { card: rolled.card, isNew: copies === 1, copies, guaranteed: rolled.guaranteed, chance: rolled.chance } } };
+  const coins = payout();
+  const next: CollectionState = withCoins(
+    {
+      ...counted,
+      owned: { ...state.owned, [rolled.card.id]: copies },
+      pity: advancePity(state.pity, 'win', rolled.card),
+      online,
+      claimed,
+    },
+    coins,
+  );
+  return { state: next, reward: { kind: 'card', drop: { card: rolled.card, isNew: copies === 1, copies, guaranteed: rolled.guaranteed, chance: rolled.chance }, ...(coins > 0 ? { coins } : {}) } };
 }

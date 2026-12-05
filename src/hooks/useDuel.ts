@@ -5,8 +5,9 @@ import { getTacticalPreview, getValidCells, posKey } from '../game/preview.ts';
 import { pokedexId } from '../game/pokemonCards.ts';
 import type { MatchSummary } from '../game/stats.ts';
 import type { TacticalPreview } from '../game/preview.ts';
-import type { Card, GameState, PlayerId, Position, PowerChangeKind, Score } from '../game/types.ts';
+import type { Card, GameState, Move, PlayerId, Position, PowerChangeKind, Score } from '../game/types.ts';
 import { useCopyPicker } from './useCopyPicker.ts';
+import { blockedEvolutionMessage, useRejection } from './useRejection.ts';
 import type { CopyPending, EvolutionPending } from './useCopyPicker.ts';
 import { t } from '../i18n/index.ts';
 
@@ -121,8 +122,12 @@ export interface Duel {
   restart(): void;
 }
 
-/** Estado de la partida contra la IA. `makeGame` crea cada partida nueva (se vuelve a llamar al reiniciar). `aiMistakeRate`: probabilidad de que la IA juegue al azar. */
-export function useDuel(makeGame: () => GameState, aiMistakeRate = 0): Duel {
+/**
+ * Estado de la partida contra la IA. `makeGame` crea cada partida nueva (se vuelve a llamar al reiniciar). `aiMistakeRate`: probabilidad de que la IA juegue al azar.
+ * `chooseAi` sustituye a la IA por una función que decide la jugada (null = pasar): lo usa el tutorial para que el rival siga un guion. Debe ser estable entre renders.
+ * `aiDelayMs` es lo que tarda el rival en mover (el tutorial lo alarga para que el jugador pueda seguir lo que pasa).
+ */
+export function useDuel(makeGame: () => GameState, aiMistakeRate = 0, chooseAi?: (game: GameState) => Move | null, aiDelayMs: number = AI_DELAY_MS): Duel {
   const [ui, setUi] = useState<UiState>(() => freshUi(makeGame));
   const [hoverCardId, setHoverCardId] = useState<string | null>(null);
   const [hoverCell, setHoverCell] = useState<Position | null>(null);
@@ -134,18 +139,19 @@ export function useDuel(makeGame: () => GameState, aiMistakeRate = 0): Duel {
   }, []);
   const picker = useCopyPicker(game, submitPlay);
   const { pending: copyPending, evolution: evolutionPending, cancel: cancelCopy } = picker;
+  const { message: rejection, show: showRejection } = useRejection(`${game.turn}|${selectedId ?? ''}`);
 
   useEffect(() => {
     if (game.status !== 'playing' || game.current !== 'AI') return undefined;
     const timer = window.setTimeout(() => {
       setUi((prev) => {
         if (prev.game !== game) return prev;
-        const move = chooseMoveWithMistakes(prev.game, aiMistakeRate);
+        const move = chooseAi === undefined ? chooseMoveWithMistakes(prev.game, aiMistakeRate) : chooseAi(prev.game);
         return applyAction(prev, move === null ? { type: 'pass' } : { type: 'play', ...move });
       });
-    }, AI_DELAY_MS);
+    }, aiDelayMs);
     return () => window.clearTimeout(timer);
-  }, [game, aiMistakeRate]);
+  }, [game, aiMistakeRate, chooseAi, aiDelayMs]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent): void => {
@@ -178,16 +184,17 @@ export function useDuel(makeGame: () => GameState, aiMistakeRate = 0): Duel {
   }, [game, activeCard, hoverCell, validCells, copyPending]);
 
   const hint = useMemo(() => {
-    if (copyPending !== null) return t('Elige la carta del tablero en la que se transforma {cardName}.', { cardName: copyPending.cardName });
+    if (copyPending !== null) return t('Elige la carta de su fila en la que se transforma {cardName}.', { cardName: copyPending.cardName });
     if (evolutionPending !== null) return t('Elige la forma a la que evoluciona {cardName}.', { cardName: evolutionPending.cardName });
+    if (rejection !== null) return rejection;
     if (activeCard === null || hoverCell === null) return null;
     const error = getPlacementError(game, activeCard.id, hoverCell.row, hoverCell.col);
     if (error === null) return null;
     if (error === 'NOT_ENOUGH_PAWNS') {
-      return t('«{name}» necesita {cost} peones y esa casilla tiene {pawns}.', { name: activeCard.name, cost: activeCard.cost, pawns: game.board[hoverCell.row][hoverCell.col].pawns });
+      return t('«{name}» necesita {cost} Pokéballs y esa casilla tiene {pawns}.', { name: activeCard.name, cost: activeCard.cost, pawns: game.board[hoverCell.row][hoverCell.col].pawns });
     }
     return ERROR_MESSAGES[error];
-  }, [game, activeCard, hoverCell, copyPending, evolutionPending]);
+  }, [game, activeCard, hoverCell, copyPending, evolutionPending, rejection]);
 
   const selectCard = useCallback((cardId: string) => {
     setUi((prev) => (prev.game.status !== 'playing' || prev.game.current !== 'P1' ? prev : { ...prev, selectedId: prev.selectedId === cardId ? null : cardId }));
@@ -206,15 +213,25 @@ export function useDuel(makeGame: () => GameState, aiMistakeRate = 0): Duel {
       return;
     }
     if (selectedId === null || game.current !== 'P1' || game.status !== 'playing') return;
+    const blocked = blockedEvolutionMessage(game, selectedId, row, col);
+    if (blocked !== null) {
+      showRejection(blocked);
+      return;
+    }
     requestPlay(selectedId, row, col);
     setHoverCell(null);
     setHoverCardId(null);
-  }, [copyPending, pickCopy, requestPlay, selectedId, game]);
+  }, [copyPending, pickCopy, requestPlay, selectedId, game, showRejection]);
 
   const playCardAt = useCallback((cardId: string, row: number, col: number) => {
     if (game.status !== 'playing' || game.current !== 'P1') return;
+    const blocked = blockedEvolutionMessage(game, cardId, row, col);
+    if (blocked !== null) {
+      showRejection(blocked);
+      return;
+    }
     requestPlay(cardId, row, col);
-  }, [requestPlay, game]);
+  }, [requestPlay, game, showRejection]);
 
   const passTurn = useCallback(() => {
     setUi((prev) => (prev.game.status !== 'playing' || prev.game.current !== 'P1' ? prev : applyAction(prev, { type: 'pass' })));
@@ -247,7 +264,7 @@ export function useDuel(makeGame: () => GameState, aiMistakeRate = 0): Duel {
     recent: ui.recent,
     newCard,
     hoverCell,
-    summary: { mine: score.totals.P1, rival: score.totals.AI, played: ui.played, evolutions: ui.evolutions },
+    summary: { mine: score.totals.P1, rival: score.totals.AI, played: ui.played, evolutions: ui.evolutions, turns: ui.game.turn },
     copyPending,
     evolutionPending,
     chooseEvolution: picker.chooseForm,

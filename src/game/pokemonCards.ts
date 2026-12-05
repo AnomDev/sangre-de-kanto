@@ -11,7 +11,14 @@ export const POKEDEX_SIZE = 493;
 export const officialArtworkUrl = (id: number | string): string =>
   `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/${id}.png`;
 
-export const spriteUrl = (id: number | string): string => `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${id}.png`;
+/** Ruta base de la compilación (`/cartas/` en la web, `./` en Android; sin Vite, como en los tests, `/`). Siempre termina en `/`. */
+const BASE_URL = (import.meta as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? '/';
+
+/**
+ * Sprite de 96 px de un Pokémon. Va empaquetado con la app (`public/sprites/{id}.png`, unos 384 KB los 493; se bajan con `scripts/descargar-sprites.mjs`), así que se ve
+ * sin conexión y sin depender de GitHub. Solo la ilustración grande (`officialArtworkUrl`, ~130 KB cada una) sigue viniendo de internet.
+ */
+export const spriteUrl = (id: number | string): string => `${BASE_URL}sprites/${id}.png`;
 
 /** Extrae el id numérico de una carta Pokémon (su `id` es el número de la Pokédex como texto; la segunda copia de un mazo lleva `#2`). */
 export function pokedexId(card: Pick<Card, 'id'>): number | null {
@@ -79,6 +86,12 @@ const BABY: ReadonlySet<number> = new Set(BABY_NUMBERS);
 /** Coste en peones: BST < 380 -> 1; BST < 495 -> 2; el resto -> 3. */
 export const costFromBst = (bst: number): number => (bst < 380 ? 1 : bst < 495 ? 2 : 3);
 
+/**
+ * Coste fijado a mano por número de Pokédex (manda sobre `costFromBst`). Ditto (132) cuesta 2: con coste 1 y pudiendo copiar cualquier carta del tablero era de las mejores del
+ * juego (+7 puntos de % de victoria sobre una carta media, medido en 18.000 pares de partidas); a coste 2 y limitado a su fila queda en la media.
+ */
+const COST_OVERRIDES: Readonly<Record<number, number>> = { 132: 2 };
+
 /** Poder (1 a 8): el mayor entre ataque y ataque especial dividido entre 20. */
 export const powerFromAttack = (attack: number, specialAttack: number): number => Math.min(8, Math.max(1, Math.round(Math.max(attack, specialAttack) / 20)));
 
@@ -107,10 +120,10 @@ export function describeAbility(ability: Ability): string {
   if (type === 'SELF_SURGE') return t('Al jugarla: gana +{value} de poder por cada otra carta tuya que haya en el tablero.', { value: value });
   if (type === 'BACKLASH') return t('Al jugarla: -{value} de poder a tus cartas de las otras filas (a 0, se destruyen). La fila de esta carta queda a salvo.', { value: value });
   if (type === 'BLESSING') return t('Al jugarla: +{value} de poder a tus cartas de las otras filas. La fila de esta carta no se mejora.', { value: value });
-  if (type === 'CLEAR_SKY') return value === 1 ? t('Al jugarla: destruye tus demás cartas de la columna más cercana a ti (la primera que se rellena) y sus casillas vuelven a ti con 1 peón.') : t('Al jugarla: destruye tus demás cartas de las {value} columnas más cercanas a ti (las primeras que se rellenan) y sus casillas vuelven a ti con 1 peón.', { value: value });
-  if (type === 'PHOENIX_PACT') return t('Al jugarla: destruye tu carta más fuerte del tablero y su casilla pasa a tu rival con 1 peón.');
+  if (type === 'CLEAR_SKY') return value === 1 ? t('Al jugarla: destruye tus demás cartas de la columna más cercana a ti (la primera que se rellena) y sus casillas vuelven a ti con 1 Pokéball.') : t('Al jugarla: destruye tus demás cartas de las {value} columnas más cercanas a ti (las primeras que se rellenan) y sus casillas vuelven a ti con 1 Pokéball.', { value: value });
+  if (type === 'PHOENIX_PACT') return t('Al jugarla: destruye tu carta más fuerte del tablero y su casilla pasa a tu rival con 1 Pokéball.');
   if (type === 'RESET') return t('Al jugarla, si vas perdiendo alguna fila: destruye todas las cartas de coste {value} o más (tuyas y rivales) y ella queda con poder 4. Si no, conserva su poder.', { value: value });
-  return t('Al jugarla: elige una carta del tablero (tuya o rival) y se transforma en ella, con {value} menos de poder.', { value: value });
+  return t('Al jugarla: elige una carta de su misma fila (tuya o rival) y se transforma en ella, con {value} menos de poder.', { value: value });
 }
 
 /**
@@ -172,6 +185,8 @@ export const SIGNATURE_ABILITIES: Readonly<Record<number, Ability>> = {
   229: { type: 'GLOBAL_DEBUFF', value: 1 },
   232: { type: 'ROW_BLAST', value: 1 },
   233: { type: 'GLOBAL_BUFF', value: 1 },
+  // Smeargle: poder 1 y coste 1 era de las peores cartas (-2,3 puntos de % de victoria frente a una carta media; ver tests/_sim-smeargle.ts); con este Himno pasa a +1,8.
+  235: { type: 'GLOBAL_BUFF', value: 1 },
   237: { type: 'SELF_SURGE', value: 1 },
   // Johto: legendarios y singulares
   243: { type: 'SMITE', value: 4 },
@@ -326,7 +341,7 @@ export function displayName(apiName: string): string {
 export function pokemonToCard(summary: PokemonSummary): Card {
   const stats = statsOf(summary);
   const primary = [...summary.types].sort((a, b) => a.slot - b.slot)[0].type.name;
-  const cost = BABY.has(summary.id) ? 1 : costFromBst(baseStatTotal(summary));
+  const cost = COST_OVERRIDES[summary.id] ?? (BABY.has(summary.id) ? 1 : costFromBst(baseStatTotal(summary)));
   const ability = abilityFor(primary, cost, stats.hp, summary.id);
   return {
     id: String(summary.id),

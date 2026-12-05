@@ -31,14 +31,14 @@
 | 🤖 **IA integrada** | Juega contra el ordenador **sin conexión a internet**: la IA es un algoritmo del propio juego, no un servicio externo. |
 | 🌐 **Multijugador online** | Salas con código, lobby público y **apuestas de cartas**, sobre Firebase y sin servidor propio. |
 | 🧬 **Evoluciones y Ditto** | Evoluciona a tus Pokémon en el tablero (y elige la forma de Eevee y compañía) y transforma a Ditto en cualquier carta. |
-| 🎁 **Colección** | Cada victoria te da una carta. Completa la Pokédex, cámbiala en la tienda y arma tu mazo. |
+| 🎁 **Colección** | Cada victoria te da una carta y las partidas pueden darte **dinero**. Completa la Pokédex en **El Rastro** (cambiando cartas o pagando con tu dinero) y arma tu mazo. |
 | 📦 **Sobre diario** | Cada 8 horas, con tu cuenta, puedes **cortar un sobre «Booster pack»** de 5 cartas deslizando el dedo por su borde. Las cartas poderosas se desvelan con su propia animación. |
 | 📊 **Estadísticas** | Partidas, rachas, victoria más abultada, Pokémon más utilizado y mucho más. |
 | 🌍 **Español e inglés** | Cambia de idioma en **Ajustes**, al instante y sin perder la partida. |
 | 🏆 **Ranking** | Elige tu nombre de entrenador (una sola vez, para siempre) y compite por las victorias. |
 | 🔊 **Sonido** | Efectos sintetizados y el grito de cada Pokémon, a un volumen bajo para que no tape nada. Se silencia con el botón del altavoz o con la tecla **M**. |
 | 📱 **Hecho para el móvil** | Táctil, rápido y con zonas seguras: arrastra las cartas con el dedo. |
-| 📦 **App Android (APK)** | Se empaqueta con Capacitor para instalarla en el móvil como una app más. Última versión: [`SangreDeKanto-0.10.apk`](releases/SangreDeKanto-0.10.apk) (la APK es solo el instalador: el juego **se actualiza solo** al abrirlo con internet, [cómo funciona](docs/ACTUALIZACIONES.md)). |
+| 📦 **App Android (APK)** | Se empaqueta con Capacitor para instalarla en el móvil como una app más. Última versión: [`SangreDeKanto-1.0.0.apk`](https://github.com/AnomDev/sangre-de-kanto/releases/download/v1.0.0/SangreDeKanto-1.0.0.apk) (la APK es solo el instalador: el juego **se actualiza solo** al abrirlo con internet, [cómo funciona](docs/ACTUALIZACIONES.md)). |
 
 <br>
 
@@ -138,8 +138,8 @@ Con la sesión iniciada, cada **8 horas** (con el reloj del servidor) puedes abr
 ### 🔨 Constructor de mazos
 Un mazo lleva **15 cartas** (7 de coste 1, 5 de coste 2 y 3 de coste 3) y **como máximo 2 copias iguales**. En tu colección, en cambio, puedes tener todas las copias que quieras. **Con la sesión iniciada, tu mazo se guarda en tu cuenta** y lo tienes en cualquier dispositivo.
 
-### 🔄 Tienda de trueque
-Cambia tus cartas repetidas por las que te faltan. Los precios están en **euros (€)** y dependen del coste, el poder, el **área de influencia**, la habilidad y lo rara que es la carta. Puedes **elegir varias cartas, y varias copias de la misma**, en un solo cambio para aprovechar el valor de una carta cara. Cambiar siempre pierde un 20 % de valor, así que no se puede ganar dando vueltas.
+### 🔄 El Rastro
+Cambia tus cartas repetidas por las que te faltan, o págalas con el **dinero** que dan las partidas contra la IA (cuantos más movimientos y más diferencia de puntos al ganar, más dinero). Los precios están en **euros (€)** y dependen del coste, el poder, el **área de influencia**, la habilidad y lo rara que es la carta. Puedes **elegir varias cartas, y varias copias de la misma**, en un solo cambio para aprovechar el valor de una carta cara. Cambiar siempre pierde un 20 % de valor, así que no se puede ganar dando vueltas.
 
 </td>
 <td width="50%">
@@ -151,7 +151,7 @@ Cambia tus cartas repetidas por las que te faltan. Los precios están en **euros
 </table>
 
 <div align="center">
-<img src="docs/img/tienda.jpg" alt="Tienda de trueque" width="560">
+<img src="docs/img/tienda.jpg" alt="El Rastro" width="560">
 </div>
 
 <br>
@@ -162,7 +162,7 @@ Cambia tus cartas repetidas por las que te faltan. Los precios están en **euros
 - 🎲 **Apuestas:** pacta cuántas cartas se juegan y, si ganas, **eliges las que se lleva el perdedor**. Se juega sin poder quedarte sin mazo.
 - 👤 **Cuentas con correo y contraseña:** tu colección, tu mazo y tus estadísticas se guardan en la nube y las tienes en cualquier dispositivo.
 - 🏷️ **Nombre de entrenador:** lo eliges **una sola vez** y queda ligado a tu cuenta para siempre (no se puede cambiar ni repetir el de otro). Lo garantizan las reglas de Firebase, no solo la pantalla.
-- 🏆 **Ranking:** los 100 con más victorias, con su posición, victorias, empates y derrotas, la **Pokédex** (cartas que han tenido alguna vez) y los **euros gastados en trueques**.
+- 🏆 **Ranking:** los 100 con más victorias, con su posición, victorias, empates y derrotas, la **Pokédex** (cartas que han tenido alguna vez) y los **euros gastados en El Rastro**. Si no estás entre los 100, tu fila sale en el último hueco con tu puesto real.
 - 🔌 **Funciona en redes difíciles:** si tu red cuelga los WebSockets, usa automáticamente el modo alternativo de *long polling*.
 - 🛡️ **Sin servidor propio:** todo se apoya en Firebase y en las reglas de su base de datos ([`database.rules.json`](database.rules.json)).
 
@@ -811,12 +811,12 @@ src/
 ├── online/        multijugador con Firebase: salas, lobby, sincronización y cuentas
 ├── audio/         efectos sintetizados, gritos de los Pokémon y silencio
 ├── i18n/          idiomas: t(), diccionario inglés y selector (español / inglés)
-├── services/      descarga de la Pokédex por red (ya no se usa al arrancar, sigue probada)
 ├── index.css      mesa, casillas y adaptación al tamaño
 └── theme.css      marcos, rarezas, ambiente, menú y animaciones
 scripts/           generador de los datos embebidos de la Pokédex
 android/           proyecto Android (Capacitor) para generar el APK
 assets/            icono y pantalla de inicio de la app Android
+public/            sprites de 96 px de los 493 Pokémon, iconos y manifiesto de la web
 releases/          últimos APK compilados
 tests/             pruebas automáticas, recorridos de navegador y utilidades
 docs/              documentación técnica del diseño y capturas

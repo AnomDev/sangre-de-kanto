@@ -37,7 +37,7 @@ export const CARD_LIBRARY: readonly Card[] = [
     cost: 1,
     power: 1,
     influencePattern: [[-1, 0], [1, 0], [0, -1]],
-    get description() { return t('Refuerza los peones de la retaguardia y los flancos.'); },
+    get description() { return t('Refuerza las Pokéballs de la retaguardia y los flancos.'); },
   },
   {
     id: 'c05',

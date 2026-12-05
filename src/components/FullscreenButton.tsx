@@ -1,10 +1,15 @@
 import { useFullscreen } from '../hooks/useFullscreen.ts';
+import { useMediaQuery } from '../hooks/useMediaQuery.ts';
 import { t } from '../i18n/index.ts';
 
-/** Botón de pantalla completa (también con la tecla F). No se dibuja si el navegador no la permite. */
+/** Dispositivos con pantalla táctil como puntero principal (móvil y tableta): allí la pantalla completa no aporta nada y el botón sobra. */
+const TOUCH_DEVICE_QUERY = '(pointer: coarse)';
+
+/** Botón de pantalla completa (también con la tecla F). No se dibuja si el navegador no la permite ni en móviles o tabletas. */
 export function FullscreenButton() {
   const { supported, active, toggle } = useFullscreen();
-  if (!supported) return null;
+  const touchDevice = useMediaQuery(TOUCH_DEVICE_QUERY, false);
+  if (!supported || touchDevice) return null;
   return (
     <button
       type="button"

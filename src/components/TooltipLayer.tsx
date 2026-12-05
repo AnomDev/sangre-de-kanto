@@ -6,6 +6,8 @@ interface TooltipLayerProps {
   readonly resolve: (key: string) => ReactNode | null;
   /** No mostrar tooltips de las cartas del tablero (mientras se tiene una carta elegida o se arrastra: estorbarían a la previsualización). */
   readonly suspendBoard: boolean;
+  /** Con el dedo, un toque corto sobre una carta del tablero abre su ficha (y otro toque sobre la misma, o fuera, la cierra). Falso cuando el toque ya significa otra cosa (jugar, elegir objetivo de Ditto o forma de evolución). */
+  readonly tapInspect?: boolean;
 }
 
 interface Shown {
@@ -22,18 +24,19 @@ const LONG_PRESS_SLOP = 10;
  * Capa de tooltips. Cualquier elemento con `data-tip="clave"` muestra al pasar el ratón (o al enfocarlo con el teclado) la ficha que
  * devuelva `resolve(clave)`, colocada encima del elemento o debajo si no cabe, siempre dentro de la ventana. No intercepta el ratón.
  * Con el dedo no hay "pasar por encima": se mantiene pulsado (`LONG_PRESS_MS`) y la ficha queda abierta hasta el siguiente toque; ese pulso largo no
- * cuenta como un clic (no añade la carta al mazo ni la coloca). Los elementos con `data-tip-no-hold` (la mano, que ya se arrastra) quedan fuera.
+ * cuenta como un clic (no añade la carta al mazo ni la coloca). Si `tapInspect` está activo, en el tablero basta con tocar la carta una vez: la ficha se abre,
+ * y se cierra al tocar la misma carta otra vez o cualquier otro sitio. Los elementos con `data-tip-no-hold` (la mano, que ya se arrastra) quedan fuera.
  * Los elementos con `data-tip-tap` (la tienda) van, con el dedo, en dos toques: el primero enseña la ficha y NO hace la acción del elemento; el segundo, sobre
  * la misma carta, sí la hace. Con ratón o teclado se comportan como siempre.
  */
-export function TooltipLayer({ resolve, suspendBoard }: TooltipLayerProps) {
+export function TooltipLayer({ resolve, suspendBoard, tapInspect = false }: TooltipLayerProps) {
   const [shown, setShown] = useState<Shown | null>(null);
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
   const box = useRef<HTMLDivElement>(null);
   const timer = useRef<number | undefined>(undefined);
   const shownKey = useRef<string | null>(null);
-  const latest = useRef({ resolve, suspendBoard });
-  latest.current = { resolve, suspendBoard };
+  const latest = useRef({ resolve, suspendBoard, tapInspect });
+  latest.current = { resolve, suspendBoard, tapInspect };
 
   const hide = useCallback(() => {
     window.clearTimeout(timer.current);
@@ -106,6 +109,19 @@ export function TooltipLayer({ resolve, suspendBoard }: TooltipLayerProps) {
         setShown({ node, rect: element.getBoundingClientRect(), key });
       }, LONG_PRESS_MS);
     };
+    const onPressEnd = (event: PointerEvent): void => {
+      const tapped = pressStart !== null && event.pointerType === 'touch';
+      cancelPress();
+      if (!tapped || !latest.current.tapInspect || latest.current.suspendBoard) return;
+      const element = find(event.target);
+      const key = element?.dataset.tip;
+      if (element === null || key === undefined || !key.startsWith('cell:') || lastDown.shownBefore === key) return;
+      const node = latest.current.resolve(key);
+      if (node === null) return;
+      shownKey.current = key;
+      setPos(null);
+      setShown({ node, rect: element.getBoundingClientRect(), key });
+    };
     const onPressMove = (event: PointerEvent): void => {
       if (pressStart !== null && Math.hypot(event.clientX - pressStart.x, event.clientY - pressStart.y) > LONG_PRESS_SLOP) cancelPress();
     };
@@ -133,7 +149,7 @@ export function TooltipLayer({ resolve, suspendBoard }: TooltipLayerProps) {
     document.addEventListener('pointerout', onOut);
     document.addEventListener('pointerdown', onDown);
     document.addEventListener('pointermove', onPressMove);
-    document.addEventListener('pointerup', cancelPress);
+    document.addEventListener('pointerup', onPressEnd);
     document.addEventListener('pointercancel', cancelPress);
     document.addEventListener('click', onClickCapture, true);
     document.addEventListener('focusin', onFocusIn);
@@ -148,7 +164,7 @@ export function TooltipLayer({ resolve, suspendBoard }: TooltipLayerProps) {
       document.removeEventListener('pointerout', onOut);
       document.removeEventListener('pointerdown', onDown);
       document.removeEventListener('pointermove', onPressMove);
-      document.removeEventListener('pointerup', cancelPress);
+      document.removeEventListener('pointerup', onPressEnd);
       document.removeEventListener('pointercancel', cancelPress);
       document.removeEventListener('click', onClickCapture, true);
       document.removeEventListener('focusin', onFocusIn);
@@ -162,6 +178,14 @@ export function TooltipLayer({ resolve, suspendBoard }: TooltipLayerProps) {
   useEffect(() => {
     if (suspendBoard && shownKey.current?.startsWith('cell:') === true) hide();
   }, [suspendBoard, hide]);
+
+  useEffect(() => {
+    const key = shownKey.current;
+    if (key === null) return;
+    const node = resolve(key);
+    if (node === null) hide();
+    else setShown((current) => (current === null ? current : { ...current, node }));
+  }, [resolve, hide]);
 
   useLayoutEffect(() => {
     if (shown === null || box.current === null) return;

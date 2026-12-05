@@ -293,30 +293,21 @@
 .menu-emblem {
   position: relative;
   display: block;
-  width: 4.4rem;
-  height: 4.4rem;
-  margin: 0 auto 0.7rem;
-  border-radius: 50%;
-  background: linear-gradient(180deg, #f05252 0 46%, #0b1220 46% 54%, #f8fafc 54% 100%);
-  box-shadow: 0 0 0 3px #0b1220, 0 0 0 5px var(--gold), 0 12px 32px rgba(239, 68, 68, 0.38), inset 0 -8px 12px rgba(0, 0, 0, 0.22), inset 0 6px 8px rgba(255, 255, 255, 0.3);
+  width: 6.5rem;
+  height: 6.5rem;
+  margin: 0 auto 0.4rem;
+  object-fit: contain;
+  filter: drop-shadow(0 10px 18px rgba(0, 0, 0, 0.45));
   animation: float 4.2s ease-in-out infinite;
-}
-.menu-emblem::after {
-  content: '';
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 1.45rem;
-  height: 1.45rem;
-  margin: -0.725rem 0 0 -0.725rem;
-  border-radius: 50%;
-  background: radial-gradient(circle at 35% 30%, #fff, #cbd5e1);
-  box-shadow: 0 0 0 3px #0b1220, 0 0 0 4.5px var(--gold);
 }
 .menu-title {
   font-weight: 900;
   letter-spacing: -0.01em;
-  background: linear-gradient(180deg, #ffffff 0%, #fde9b0 52%, #e8b94a 100%);
+  /* con `background-clip: text` el degradado solo pinta dentro de la caja de la línea: con la altura apretada de Tailwind, el rabito de la «g» se quedaba fuera y se cortaba */
+  line-height: 1.25 !important;
+  padding-bottom: 0.12em;
+  margin-bottom: -0.12em;
+  background: linear-gradient(180deg, #ffffff 0%, #fde9b0 48%, #e8b94a 100%);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
@@ -478,20 +469,6 @@
 @keyframes splash-breathe {
   0%, 100% { opacity: 1; }
   50% { opacity: 0.35; }
-}
-
-/* ---------- Cabecera ---------- */
-
-.brand-mark {
-  display: inline-block;
-  flex: none;
-  width: 1.4rem;
-  height: 1.4rem;
-  margin-right: 0.35rem;
-  vertical-align: -0.28rem;
-  border-radius: 50%;
-  background: linear-gradient(180deg, #f05252 0 44%, #0b1220 44% 56%, #f8fafc 56% 100%);
-  box-shadow: 0 0 0 1.5px #0b1220, 0 0 0 3px var(--gold);
 }
 
 /* ---------- Animaciones ---------- */

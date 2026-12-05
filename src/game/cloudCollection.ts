@@ -50,7 +50,7 @@ export function fromCloud(raw: unknown, catalog: readonly Card[]): CollectionSta
     return null;
   }
   if (!isRecord(meta)) return null;
-  return parseCollection(JSON.stringify({ v: 1, owned, pity: meta.pity, online: meta.online, claimed: meta.claimed, owes: meta.owes, stats: meta.stats, deck: meta.deck, seen: meta.seen, spent: meta.spent, packAt: raw.packAt }), catalog);
+  return parseCollection(JSON.stringify({ v: 1, owned, pity: meta.pity, online: meta.online, claimed: meta.claimed, owes: meta.owes, stats: meta.stats, decks: meta.decks, activeDeck: meta.activeDeck, deck: meta.deck, seen: meta.seen, spent: meta.spent, coins: meta.coins, packAt: raw.packAt }), catalog);
 }
 
 /**

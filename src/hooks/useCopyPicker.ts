@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { canTransform, getCopyTargets, getPlacementError } from '../game/gameEngine.ts';
-import { evolutionOptions } from '../game/evolution.ts';
+import { allowedEvolutions, isTypeBound } from '../game/evolution.ts';
 import { posKey } from '../game/preview.ts';
 import type { Card, GameState, Position } from '../game/types.ts';
 
@@ -20,17 +20,19 @@ export interface EvolutionPending {
   readonly col: number;
   /** Las formas entre las que elegir, en orden de Pokédex. */
   readonly forms: readonly Card[];
+  /** Se ofrecen menos formas de las que tiene (Eevee: solo las que tienen el tipo de alguna carta de su fila). */
+  readonly restricted: boolean;
 }
 
 export interface CopyPicker {
   readonly pending: CopyPending | null;
   /** Evolución con varias formas posibles pendiente de elegir. */
   readonly evolution: EvolutionPending | null;
-  /** Casillas con una carta en las que Ditto puede transformarse (vacío si no hay una jugada pendiente). */
+  /** Casillas con una carta de la fila de Ditto en las que puede transformarse (vacío si no hay una jugada pendiente). */
   readonly targets: ReadonlySet<string>;
   /** Pide jugar una carta en una casilla: si es Ditto y hay en qué transformarse, o es una evolución con varias formas, queda pendiente; si no, se juega ya. */
   play(cardId: string, row: number, col: number): void;
-  /** Elige la carta del tablero en la que se transforma Ditto; ignora las casillas sin carta. */
+  /** Elige la carta de la fila de Ditto en la que se transforma; ignora las casillas sin carta o de otra fila. */
   pick(row: number, col: number): void;
   /** Elige la forma a la que evoluciona la carta pendiente (número de Pokédex como texto); ignora las que no son una de las opciones. */
   chooseForm(formId: string): void;
@@ -42,19 +44,22 @@ export interface CopyPicker {
 
 const NO_TARGETS: ReadonlySet<string> = new Set<string>();
 
-/** Si jugar esa carta ahí obliga a elegir antes en qué se transforma (es Ditto, la jugada es legal y hay alguna carta en el tablero). */
+/** Si jugar esa carta ahí obliga a elegir antes en qué se transforma (es Ditto, la jugada es legal y hay alguna carta en su misma fila). */
 export function needsCopyChoice(game: GameState, cardId: string, row: number, col: number): boolean {
   if (getPlacementError(game, cardId, row, col) !== null) return false;
   const card = game.hands[game.current].find((item) => item.id === cardId);
-  return card !== undefined && canTransform(card) && game.board[row][col].card === null && getCopyTargets(game.board).length > 0;
+  return card !== undefined && canTransform(card) && game.board[row][col].card === null && getCopyTargets(game.board, row).length > 0;
 }
 
-/** Las formas entre las que hay que elegir si jugar esa carta ahí es una evolución con varias salidas; vacío si no hay nada que elegir. */
+/**
+ * Las formas entre las que hay que elegir si jugar esa carta ahí es una evolución con varias salidas permitidas; vacío si no hay nada que elegir (una sola forma o ninguna: si solo
+ * una está permitida, el motor evoluciona a esa sin preguntar).
+ */
 export function evolutionChoices(game: GameState, cardId: string, row: number, col: number): readonly Card[] {
   if (getPlacementError(game, cardId, row, col) !== null) return [];
   const card = game.hands[game.current].find((item) => item.id === cardId);
   if (card === undefined || game.board[row][col].card === null) return [];
-  const forms = evolutionOptions(card);
+  const forms = allowedEvolutions(card, game.board, row, col);
   return forms.length > 1 ? forms : [];
 }
 
@@ -71,14 +76,14 @@ export function useCopyPicker(game: GameState, submit: (cardId: string, row: num
     setEvolution(null);
   }, [game.turn, game.status]);
 
-  const targets = useMemo(() => (pending === null ? NO_TARGETS : new Set(getCopyTargets(game.board).map((target) => posKey(target.row, target.col)))), [game, pending]);
+  const targets = useMemo(() => (pending === null ? NO_TARGETS : new Set(getCopyTargets(game.board, pending.row).map((target) => posKey(target.row, target.col)))), [game, pending]);
 
   const play = useCallback(
     (cardId: string, row: number, col: number) => {
       const forms = evolutionChoices(game, cardId, row, col);
       if (forms.length > 0) {
         const card = game.hands[game.current].find((item) => item.id === cardId);
-        setEvolution({ cardId, cardName: card?.name ?? '', row, col, forms });
+        setEvolution({ cardId, cardName: card?.name ?? '', row, col, forms, restricted: card !== undefined && isTypeBound(card) });
         return;
       }
       if (needsCopyChoice(game, cardId, row, col)) {

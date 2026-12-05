@@ -84,7 +84,7 @@ function describeCell(cell: Cell, row: number, col: number, valid: boolean, effe
     if (typeDelta !== 0) parts.push(t('tipo {value}', { value: signed(typeDelta) }));
     const modified = parts.length === 1 ? '' : ` (${parts.join(', ')})`;
     what = t('carta {name}, poder {v2}{modified}, {v4}', { name: cell.card.name, v2: Math.max(0, cellPower(cell) + typeDelta), modified: modified, v4: ownerName[cell.owner] });
-  } else if (cell.owner !== null) what = cell.pawns === 1 ? t('{owner}, 1 peón', { owner: ownerName[cell.owner] }) : t('{owner}, {n} peones', { owner: ownerName[cell.owner], n: cell.pawns });
+  } else if (cell.owner !== null) what = cell.pawns === 1 ? t('{owner}, 1 Pokéball', { owner: ownerName[cell.owner] }) : t('{owner}, {n} Pokéballs', { owner: ownerName[cell.owner], n: cell.pawns });
   else what = t('neutral');
   const extras: string[] = [];
   if (valid) extras.push(t('se puede jugar aquí'));

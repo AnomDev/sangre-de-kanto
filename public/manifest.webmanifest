@@ -1,0 +1,16 @@
+{
+  "name": "Sangre de Kanto",
+  "short_name": "Sangre de Kanto",
+  "description": "Juego t\u00e1ctico de cartas por turnos con los 386 Pok\u00e9mon de Kanto, Johto y Hoenn.",
+  "lang": "es",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#020617",
+  "theme_color": "#020617",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}

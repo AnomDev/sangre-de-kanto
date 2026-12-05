@@ -1,6 +1,6 @@
-import { seenCount } from '../game/collection.ts';
-import { isTestAccount } from '../game/collection.ts';
+import { isTestAccount, seenCount } from '../game/collection.ts';
 import type { CollectionState } from '../game/collection.ts';
+import { POKEDEX_SIZE } from '../game/pokemonCards.ts';
 import { percent } from '../game/stats.ts';
 import { t } from '../i18n/index.ts';
 
@@ -71,6 +71,8 @@ export function parseProfile(raw: unknown): PublicProfile | null {
   const { name, wins, draws, losses, dex, spent } = record;
   if (typeof name !== 'string' || !NAME_PATTERN.test(name)) return null;
   if (!isCount(wins) || !isCount(draws) || !isCount(losses) || !isCount(dex) || !isCount(spent)) return null;
+  // la Pokédex no puede tener más cartas distintas que las que existen: un perfil con más es inventado y no sale en el ranking
+  if (dex > POKEDEX_SIZE) return null;
   return { name, wins, draws, losses, dex, spent };
 }
 

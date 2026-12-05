@@ -36,8 +36,11 @@ export interface PackCard {
 /** Hora del servidor (ms) a la que estará listo el siguiente sobre. 0 si todavía no has abierto ninguno (está listo ya). */
 export const packReadyAt = (packAt: number | undefined): number => (packAt === undefined ? 0 : packAt + PACK_CONFIG.intervalMs);
 
-/** Si ya se puede abrir un sobre a la hora `serverNow` del servidor. */
-export const canOpenPack = (packAt: number | undefined, serverNow: number): boolean => serverNow >= packReadyAt(packAt);
+/**
+ * Si ya se puede abrir un sobre a la hora `serverNow` del servidor. `unlimited` es solo para la cuenta `admin`: no espera nunca. Es una comodidad de la pantalla; quien lo impone
+ * de verdad es la regla de `packAt` en `database.rules.json`, que solo deja saltarse las 8 horas a la cuenta que tiene reservado el nombre `admin`.
+ */
+export const canOpenPack = (packAt: number | undefined, serverNow: number, unlimited = false): boolean => unlimited || serverNow >= packReadyAt(packAt);
 
 /** Milisegundos que faltan para el siguiente sobre (0 si ya está listo). Nunca más de un intervalo, aunque la hora guardada esté en el futuro. */
 export const packRemainingMs = (packAt: number | undefined, serverNow: number): number => Math.max(0, Math.min(PACK_CONFIG.intervalMs, packReadyAt(packAt) - serverNow));

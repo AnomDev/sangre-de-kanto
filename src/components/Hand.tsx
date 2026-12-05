@@ -99,7 +99,7 @@ function CardView({ card, selected, playable, fresh, disabled, dragging, index, 
       {fresh && <span className="absolute -top-2 right-1 z-10 rounded bg-amber-300 px-1.5 text-[0.55rem] font-extrabold uppercase text-amber-950">{t('Nueva')}</span>}
       <div className="flex h-full min-h-0 w-full flex-col gap-1 overflow-hidden">
         <div className="flex shrink-0 items-start justify-between gap-1">
-          <span className="flex flex-wrap gap-[0.15rem] pt-0.5" title={t('Coste: {cost} {v2}', { cost: card.cost, v2: card.cost === 1 ? t('peón') : t('peones') })} aria-hidden="true" data-cost={card.cost}>
+          <span className="flex flex-wrap gap-[0.15rem] pt-0.5" title={t('Coste: {cost} {v2}', { cost: card.cost, v2: card.cost === 1 ? t('Pokéball') : t('Pokéballs') })} aria-hidden="true" data-cost={card.cost}>
             {Array.from({ length: card.cost }, (_, index) => (
               <span key={index} className="hand-pawn rounded-full bg-gradient-to-b from-amber-100 to-amber-400 ring-1 ring-amber-200/70" />
             ))}
@@ -172,7 +172,7 @@ function HeldChip({ card, dragging, onPress, onKeyboard, onHover }: HeldChipProp
       <div className="flex min-w-0 flex-1 flex-col justify-center gap-0.5">
         <span data-card-name className="truncate text-sm font-bold leading-tight">{card.name}</span>
         <span className="flex flex-wrap items-center gap-1">
-          <span className="flex gap-[0.15rem]" data-cost={card.cost} title={t('Coste: {cost} {v2}', { cost: card.cost, v2: card.cost === 1 ? t('peón') : t('peones') })} aria-hidden="true">
+          <span className="flex gap-[0.15rem]" data-cost={card.cost} title={t('Coste: {cost} {v2}', { cost: card.cost, v2: card.cost === 1 ? t('Pokéball') : t('Pokéballs') })} aria-hidden="true">
             {Array.from({ length: card.cost }, (_, index) => (
               <span key={index} className="h-3 w-3 rounded-full bg-gradient-to-b from-amber-100 to-amber-400 ring-1 ring-amber-200/70" />
             ))}

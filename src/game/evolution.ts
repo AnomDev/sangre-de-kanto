@@ -1,6 +1,6 @@
 import { EVOLUTION_LINKS } from './pokedexData.ts';
 import { pokedexId } from './pokemonCards.ts';
-import type { Card, Offset } from './types.ts';
+import type { Board, Card, Offset } from './types.ts';
 
 /**
  * Formas a las que puede evolucionar cada Pokémon (número de Pokédex -> números de Pokédex), deducidas de PokéAPI (`scripts/generar-pokedex.mjs`).
@@ -36,6 +36,30 @@ export function evolutionOptions(card: Pick<Card, 'id'>): Card[] {
   const next = id === null ? undefined : EVOLUTIONS[id];
   if (next === undefined) return [];
   return next.map((form) => catalog.get(String(form))).filter((form): form is Card => form !== undefined);
+}
+
+/**
+ * Pokémon (número de Pokédex) cuya evolución está condicionada al entorno: solo puede evolucionar a una forma cuyo tipo YA haya en su fila (en una carta de cualquier jugador).
+ * Es Eevee (133): pasa de coste 1 a coste 3 gratis y puede elegir entre siete formas; sin esta condición era de las mejores cartas del juego (+17,5 puntos de % de victoria
+ * con su pareja, frente a +8,9 de media en las demás que saltan de coste 1 a 3; con ella, +10,1; ver `tests/_sim-eevee.ts`).
+ */
+export const TYPE_BOUND_EVOLUTIONS: ReadonlySet<number> = new Set([133]);
+
+/** La evolución de esta carta exige que el tipo de la forma ya esté en su fila. */
+export function isTypeBound(card: Pick<Card, 'id'>): boolean {
+  const id = pokedexId(card);
+  return id !== null && TYPE_BOUND_EVOLUTIONS.has(id);
+}
+
+/**
+ * Las formas a las que `card` puede evolucionar ahora sobre la casilla (`row`, `col`): todas, salvo en los Pokémon de `TYPE_BOUND_EVOLUTIONS`, donde solo
+ * las que tienen el tipo de alguna otra carta de esa misma fila (de cualquier jugador). Vacío = ahora no puede evolucionar.
+ */
+export function allowedEvolutions(card: Pick<Card, 'id'>, board: Board, row: number, col: number): Card[] {
+  const options = evolutionOptions(card);
+  if (!isTypeBound(card)) return options;
+  const cells = board[row] ?? [];
+  return options.filter((form) => form.primaryType !== undefined && cells.some((cell, index) => index !== col && cell.card?.primaryType === form.primaryType));
 }
 
 /** `into` es una de las formas a las que puede evolucionar `card` (número de Pokédex como texto). */

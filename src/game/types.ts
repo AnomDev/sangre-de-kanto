@@ -28,7 +28,7 @@ export type Offset = readonly [dRow: number, dCol: number];
  * - CLEAR_SKY: destruye tus propias cartas de las `value` columnas más cercanas a ti (la de más a la izquierda para el jugador, la de más a la derecha para el rival), sin contar a la propia carta; sus casillas vuelven a ti con 1 peón. Es un handicap: Rayquaza.
  * - PHOENIX_PACT: destruye tu carta más fuerte del tablero (sin contar a esta) y su casilla pasa al rival con 1 peón. `value` no se usa. Es un handicap: Ho-Oh.
  * - RESET: si al jugarla vas perdiendo alguna fila, destruye todas las cartas de coste >= `value` (tuyas y rivales, menos ella) y ella queda con poder 4. Si no, no hace nada y conserva su poder. Es un handicap condicional: Arceus.
- * - TRANSFORM: Ditto. Al jugarla se elige una carta del tablero y se transforma en ella (con `value` menos de poder, mínimo 1).
+ * - TRANSFORM: Ditto. Al jugarla se elige una carta de su misma fila y se transforma en ella (con `value` menos de poder, mínimo 1).
  */
 export const ABILITY_TYPES = ['BUFF_ALLIES', 'DEBUFF_ENEMIES', 'ROW_COMMANDER', 'ROW_BLAST', 'GLOBAL_BUFF', 'GLOBAL_DEBUFF', 'SMITE', 'DRAIN', 'SELF_SURGE', 'TRANSFORM', 'BACKLASH', 'BLESSING', 'CLEAR_SKY', 'PHOENIX_PACT', 'RESET'] as const;
 export type AbilityType = (typeof ABILITY_TYPES)[number];
@@ -125,7 +125,8 @@ export type EngineErrorCode =
   | 'NOT_OWNER'
   | 'NOT_ENOUGH_PAWNS'
   | 'INVALID_COPY'
-  | 'INVALID_EVOLUTION';
+  | 'INVALID_EVOLUTION'
+  | 'EVOLUTION_BLOCKED';
 
 export type ActionResult =
   | {

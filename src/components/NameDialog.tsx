@@ -33,8 +33,8 @@ export function NameDialog({ onChoose, onClose }: NameDialogProps) {
   };
 
   return (
-    <div data-name-dialog role="dialog" aria-modal="true" aria-label={t('Elige tu nombre de entrenador')} onClick={busy ? undefined : onClose} className="fixed inset-0 z-40 flex items-center justify-center overflow-auto bg-black/70 p-4">
-      <form onClick={(event) => event.stopPropagation()} onSubmit={(event) => void submit(event)} className="w-full max-w-sm rounded-2xl border border-slate-600 bg-slate-900 p-4 text-slate-100 shadow-2xl">
+    <div data-name-dialog role="dialog" aria-modal="true" aria-label={t('Elige tu nombre de entrenador')} onClick={busy ? undefined : onClose} className="fixed inset-0 z-40 flex overflow-auto bg-black/70 p-4">
+      <form onClick={(event) => event.stopPropagation()} onSubmit={(event) => void submit(event)} className="m-auto w-full max-w-sm rounded-2xl border border-slate-600 bg-slate-900 p-4 text-slate-100 shadow-2xl">
         <h2 className="text-lg font-extrabold">{t('Elige tu nombre de entrenador')}</h2>
         <p className="mt-1 text-xs text-slate-400">{t('Es el nombre con el que aparecerás en el ranking y en las salas online.')}</p>
 

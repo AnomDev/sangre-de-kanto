@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { MAX_META_LENGTH, fingerprint, fromCloud, planInitialSync, scopedStorage, toCloud } from '../src/game/cloudCollection.ts';
-import { COLLECTION_STORAGE_KEY, MAX_OWNED_COPIES, claimReward, decodeSeen, encodeSeen, initialCollection, isTestAccount, loadCollection, parseCollection, saveCollection, seenCount, trackProgress, withAllCards } from '../src/game/collection.ts';
+import { COLLECTION_STORAGE_KEY, MAX_OWNED_COPIES, claimReward, decodeSeen, encodeSeen, initialCollection, isTestAccount, loadCollection, parseCollection, saveCollection, seenCount, trackProgress } from '../src/game/collection.ts';
 import type { CollectionState, CollectionStorage } from '../src/game/collection.ts';
+import * as collectionModule from '../src/game/collection.ts';
 import { seededRng } from '../src/game/deck.ts';
 import { STARTER_COLLECTION } from '../src/game/drops.ts';
 import { MAX_COPIES } from '../src/game/deckbuilder.ts';
@@ -152,17 +153,8 @@ test('el mazo guardado respeta el máximo de copias', () => {
   assert.equal(MAX_COPIES, 2);
 });
 
-test('CUENTA DE PRUEBAS: «admin» se reconoce sin mirar mayúsculas y recibe todas las cartas con el máximo de copias, sin tocar nada más', () => {
+test('NOMBRE RESERVADO: «admin» se reconoce sin mirar mayúsculas pero ya no concede cartas ni privilegios', () => {
   assert.ok(isTestAccount('admin') && isTestAccount('Admin') && isTestAccount(' ADMIN '));
   assert.ok(!isTestAccount(null) && !isTestAccount('administrador') && !isTestAccount('adm1n'));
-  const before = richState(3);
-  const after = withAllCards(before, catalog);
-  assert.equal(Object.keys(after.owned).length, catalog.length);
-  assert.ok(catalog.every((card) => after.owned[card.id] === MAX_OWNED_COPIES));
-  assert.deepEqual(after.stats, before.stats);
-  assert.deepEqual(after.deck, before.deck);
-  assert.equal(after.spent, before.spent);
-  assert.equal(seenCount(after), catalog.length);
-  assert.equal(withAllCards(after, catalog), after, 'si ya las tiene no cambia nada (así no se guarda en bucle)');
-  assert.deepEqual(fromCloud(toCloud(after), catalog)?.owned, after.owned, 'viaja bien por la nube (cada carta <= 99)');
+  assert.equal('withAllCards' in collectionModule, false, 'no debe existir ninguna función que regale todas las cartas');
 });

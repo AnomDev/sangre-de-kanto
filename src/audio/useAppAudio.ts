@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { installAudioUnlock, isMuted, setMuted } from './engine.ts';
+import { installMusicUnlock } from './music.ts';
 import { playSfx } from './sfx.ts';
 
 /** Elementos cuyo clic ya tiene su propio sonido (las cartas de la mano, las casillas del tablero y el botón de sonido). */
@@ -9,6 +10,7 @@ const SILENT_CLICKS = '[data-card], [data-cell], [data-sound-toggle]';
 export function useAppAudio(): void {
   useEffect(() => {
     installAudioUnlock();
+    installMusicUnlock();
     const onClick = (event: MouseEvent): void => {
       const target = event.target;
       if (!(target instanceof Element)) return;

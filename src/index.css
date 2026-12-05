@@ -71,6 +71,21 @@ button,
     min-height: 2.75rem;
     min-width: 2.75rem;
   }
+  /* Botones «+» y «−» de las filas y fichas compactas (mazo, tienda, apuestas): a 44 px desbordarían su fila, así que se quedan en 28 px y el área táctil crece con un
+     pseudo-elemento invisible hasta ~42 px sin empujar ni tapar a sus vecinos. */
+  :where(.app-root, [role='dialog']) button.hit-compact:not([data-card]):not([data-cell]) {
+    position: relative;
+    width: 1.75rem;
+    height: 1.75rem;
+    min-width: 0;
+    min-height: 0;
+    flex-shrink: 0;
+  }
+  button.hit-compact::after {
+    content: '';
+    position: absolute;
+    inset: -0.45rem;
+  }
   /* Con menos de 16 px, Safari en iPhone hace zoom a la página al enfocar un campo y no lo deshace. */
   input,
   select,
@@ -523,7 +538,7 @@ button,
   animation: pack-sheen 3.2s ease-in-out infinite;
 }
 .pack-float { animation: pack-float 2.6s ease-in-out infinite; }
-.pack-wrap { --flap: 13%; }
+.pack-wrap { --flap: 9%; }
 .pack-shake { animation: pack-shake 0.34s ease-in-out 1; }
 .pack-part-body { position: absolute; inset: 0; z-index: 1; }
 .pack-body-out { animation: pack-body-out 1.05s ease-in 0.25s 1 forwards; }
@@ -639,13 +654,34 @@ button,
 }
 .pack-card-front { transform: rotateY(180deg); }
 .pack-card-back {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
-  border: 3px solid #cbd5e1;
-  background: repeating-linear-gradient(45deg, #1e3a8a 0 10px, #172554 10px 20px);
-  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.55), inset 0 0 0 2px rgba(255, 255, 255, 0.18);
+  overflow: hidden;
+  border: 3px solid #7fa8d9;
+  background:
+    radial-gradient(circle at 50% 42%, rgba(59, 130, 246, 0.22) 0%, transparent 62%),
+    linear-gradient(160deg, #0f1f45 0%, #0a1330 55%, #060b1f 100%);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.55), inset 0 0 0 2px rgba(191, 227, 255, 0.14);
 }
+.pack-card-back::before {
+  content: '';
+  position: absolute;
+  inset: 6px;
+  border: 1px solid rgba(191, 227, 255, 0.35);
+  border-radius: inherit;
+  pointer-events: none;
+}
+.pack-card-back-logo {
+  position: relative;
+  width: 82%;
+  height: 82%;
+  object-fit: contain;
+  opacity: 0.92;
+  filter: drop-shadow(0 0 6px rgba(125, 190, 255, 0.55));
+}
+.pack-card-back-face { border-radius: 0.9rem; }
 .pack-glow {
   position: absolute;
   inset: -20%;

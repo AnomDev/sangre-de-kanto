@@ -4,7 +4,6 @@ import { formatChance } from '../game/drops.ts';
 import type { PlayerId, Score } from '../game/types.ts';
 import { CardImage, isLegendary, tierOf, typeColor } from './cardArt.tsx';
 import { useLabels } from './labels.ts';
-import type { Labels } from './labels.ts';
 import { t } from '../i18n/index.ts';
 import { useBackHandler } from '../navigation/useBackHandler.ts';
 
@@ -49,14 +48,33 @@ const TONE: Record<PlayerId | 'draw', string> = {
   draw: 'border-slate-400 text-slate-200',
 };
 
-function rowVerdict(winner: PlayerId | null, labels: Labels): { label: string; className: string } {
-  if (winner === 'P1') return { label: labels.rowWins.P1, className: 'text-blue-300' };
-  if (winner === 'AI') return { label: labels.rowWins.AI, className: 'text-red-300' };
-  return { label: t('Empate'), className: 'text-slate-400' };
+function rowName(row: number): string {
+  if (row === 0) return t('Fila alta');
+  if (row === 1) return t('Fila central');
+  return t('Fila baja');
 }
 
-/** Qué se ha ganado con la partida: la carta que ha caído, el aviso del límite online o un recordatorio de que perder también suma. */
-function RewardPanel({ reward }: { readonly reward: Reward }) {
+/** El dinero que ha dado la partida (si ha dado). */
+function CoinsLine({ coins, won }: { readonly coins: number; readonly won: boolean }) {
+  return (
+    <p data-reward-coins={coins} className="animate-reveal mt-2 rounded-xl border border-amber-400/60 bg-amber-950/30 px-3 py-2 text-center text-sm font-extrabold text-amber-300">
+      <span aria-hidden="true">💰</span> {won ? t('A tu rival se le han caído {coins} €', { coins: coins }) : t('Has encontrado {coins} €', { coins: coins })}
+    </p>
+  );
+}
+
+/** Qué se ha ganado con la partida: la carta que ha caído, el dinero, el aviso del límite online o un recordatorio de que perder también suma. */
+function RewardPanel({ reward, won }: { readonly reward: Reward; readonly won: boolean }) {
+  const coins = reward.kind === 'online' ? 0 : (reward.coins ?? 0);
+  return (
+    <>
+      <RewardMain reward={reward} won={won} />
+      {coins > 0 && <CoinsLine coins={coins} won={won} />}
+    </>
+  );
+}
+
+function RewardMain({ reward, won }: { readonly reward: Reward; readonly won: boolean }) {
   if (reward.kind === 'card') {
     const { card, isNew, copies, guaranteed, chance } = reward.drop;
     return (
@@ -72,7 +90,7 @@ function RewardPanel({ reward }: { readonly reward: Reward }) {
             {t('coste {cost} · poder {power}', { cost: card.cost, power: card.power })}
             {guaranteed !== null && <span data-reward-guaranteed className="ml-1 font-semibold text-amber-200">{t('· garantizada por racha')}</span>}
           </p>
-          <p data-reward-chance className="text-[0.6rem] leading-tight text-slate-500" title={t('Probabilidad que tenía esta carta de salir en este premio')}>
+          <p data-reward-chance className={`text-[0.6rem] leading-tight ${won ? 'text-white' : 'text-slate-500'}`} title={t('Probabilidad que tenía esta carta de salir en este premio')}>
             {t('Probabilidad de que saliera: {v1}', { v1: formatChance(chance) })}
           </p>
         </div>
@@ -120,7 +138,6 @@ export function EndSummary({ score, winner, onRestart, onClose, restartLabel = t
         data-winner={winner}
         className={`animate-rise max-h-full w-full max-w-md overflow-y-auto rounded-2xl border-2 bg-slate-900 p-4 shadow-2xl ${TONE[winner].split(' ')[0]}`}
       >
-        <p className="text-center text-[0.65rem] font-bold uppercase tracking-widest text-slate-400">{t('Fin de partida')}</p>
         <h2 id="end-title" data-end-title className={`animate-pop mb-4 text-center text-2xl font-black ${TONE[winner].split(' ')[1]}`}>{labels.wins[winner]}</h2>
 
         <table className="w-full border-separate border-spacing-y-1.5 text-sm" aria-label={t('Desglose por fila')}>
@@ -129,21 +146,15 @@ export function EndSummary({ score, winner, onRestart, onClose, restartLabel = t
               <th className="px-2 text-left font-semibold">{t('Fila')}</th>
               <th className="px-2 text-center font-semibold text-blue-300">{labels.name.P1}</th>
               <th className="px-2 text-center font-semibold text-red-300">{labels.name.AI}</th>
-              <th className="px-2 text-right font-semibold">{t('Resultado')}</th>
             </tr>
           </thead>
           <tbody>
             {score.rows.map((row) => {
-              const verdict = rowVerdict(row.winner, labels);
               return (
                 <tr key={row.row} data-end-row={row.row} data-winner={row.winner ?? 'none'} style={{ animationDelay: `${0.35 + row.row * 0.12}s` }} className="animate-rise bg-slate-800">
-                  <td className="rounded-l-lg px-2 py-2 font-bold">{t('Fila {v1}', { v1: row.row + 1 })}</td>
+                  <td className="rounded-l-lg px-2 py-2 font-bold">{rowName(row.row)}</td>
                   <td className={`px-2 py-2 text-center text-lg font-black tabular-nums ${row.winner === 'P1' ? 'text-blue-300' : 'text-slate-400'}`}>{row.P1}</td>
-                  <td className={`px-2 py-2 text-center text-lg font-black tabular-nums ${row.winner === 'AI' ? 'text-red-300' : 'text-slate-400'}`}>{row.AI}</td>
-                  <td className={`rounded-r-lg px-2 py-2 text-right text-xs font-bold ${verdict.className}`}>
-                    {verdict.label}
-                    <span className="block text-[0.65rem] font-semibold text-slate-400" data-end-points>{t('{points} pts', { points: row.points > 0 ? `+${row.points}` : '+0' })}</span>
-                  </td>
+                  <td className={`rounded-r-lg px-2 py-2 text-center text-lg font-black tabular-nums ${row.winner === 'AI' ? 'text-red-300' : 'text-slate-400'}`}>{row.AI}</td>
                 </tr>
               );
             })}
@@ -155,14 +166,13 @@ export function EndSummary({ score, winner, onRestart, onClose, restartLabel = t
             <p className="text-[0.65rem] font-bold uppercase tracking-wider text-blue-300">{labels.name.P1}</p>
             <p data-end-total-p1 className={`text-4xl font-black tabular-nums ${winner === 'P1' ? 'text-blue-300' : 'text-slate-400'}`}>{score.totals.P1}</p>
           </div>
-          <p className="text-[0.65rem] font-bold uppercase tracking-wider text-slate-500">{t('Total final')}</p>
+          <p className="text-[0.65rem] font-bold uppercase tracking-wider text-slate-500">{t('Resultado final')}</p>
           <div className="text-center">
             <p className="text-[0.65rem] font-bold uppercase tracking-wider text-red-300">{labels.name.AI}</p>
             <p data-end-total-ai className={`text-4xl font-black tabular-nums ${winner === 'AI' ? 'text-red-300' : 'text-slate-400'}`}>{score.totals.AI}</p>
           </div>
         </div>
-        <p className="mt-2 text-center text-[0.7rem] text-slate-400">{t('En cada fila solo suma el jugador con más poder; un empate no puntúa.')}</p>
-        {reward !== null && <RewardPanel reward={reward} />}
+        {reward !== null && <RewardPanel reward={reward} won={winner === 'P1'} />}
 
         <div className="mt-4 flex flex-wrap justify-center gap-2">
           <button

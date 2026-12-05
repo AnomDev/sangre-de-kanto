@@ -1,4 +1,4 @@
-import { browserLocalPersistence, browserSessionPersistence, createUserWithEmailAndPassword, indexedDBLocalPersistence, initializeAuth, onAuthStateChanged, sendPasswordResetEmail, signInWithEmailAndPassword, signOut } from 'firebase/auth';
+import { browserLocalPersistence, browserSessionPersistence, createUserWithEmailAndPassword, indexedDBLocalPersistence, initializeAuth, onAuthStateChanged, sendEmailVerification, sendPasswordResetEmail, signInWithEmailAndPassword, signOut } from 'firebase/auth';
 import type { Auth } from 'firebase/auth';
 import { getFirebaseApp, isOnlineAvailable } from './firebaseService.ts';
 import { setAccountId } from './identity.ts';
@@ -43,6 +43,11 @@ export function watchAccount(onUser: (user: AccountUser | null) => void, onError
 
 export async function registerAccount(email: string, password: string): Promise<AccountUser> {
   const credential = await createUserWithEmailAndPassword(getFirebaseAuth(), email.trim(), password);
+  try {
+    await sendEmailVerification(credential.user);
+  } catch {
+    // la cuenta ya existe: si el correo de verificación no sale, no se deshace el registro
+  }
   return toUser(credential.user);
 }
 

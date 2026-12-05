@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { t } from '../i18n/index.ts';
+import { Logo } from './Logo.tsx';
 import { APP_VERSION } from '../version.ts';
 
 /** Lo que dura el fundido de salida desde que el jugador toca hasta que aparece el menú. */
@@ -57,7 +58,7 @@ export function Splash({ onDone }: SplashProps) {
       <span className="animate-pop relative mb-8 block">
         <span className="relative block scale-[1.7] sm:scale-[2]">
           <span aria-hidden="true" className="splash-halo" />
-          <span aria-hidden="true" className="menu-emblem" />
+          <Logo />
         </span>
       </span>
       <h1 data-splash-title className="menu-title animate-rise text-5xl sm:text-7xl" style={{ animationDelay: '0.2s' }}>{t('Sangre de Kanto')}</h1>

@@ -6,6 +6,7 @@ import type { Card } from '../game/types.ts';
 import type { AvatarResult } from '../hooks/useAvatar.ts';
 import { AccountMenu } from './AccountMenu.tsx';
 import { AvatarBadge } from './AvatarBadge.tsx';
+import { Logo } from './Logo.tsx';
 import { Settings } from './Settings.tsx';
 import { t } from '../i18n/index.ts';
 
@@ -15,6 +16,10 @@ interface MainMenuProps {
   /** Las credenciales de Firebase están rellenas. */
   readonly onlineConfigured: boolean;
   readonly deckIsCustom: boolean;
+  /** Nombre del mazo marcado como «en uso», si lo hay (aunque ahora no se pueda jugar). */
+  readonly deckName?: string | undefined;
+  /** El mazo en uso ya no se puede jugar (incompleto o con cartas que ya no tienes): se juega con uno aleatorio. */
+  readonly deckBroken?: boolean | undefined;
   /** Cartas distintas que tienes y total de la Pokédex, para mostrar el avance de la colección. */
   readonly collectionProgress?: { readonly owned: number; readonly total: number } | undefined;
   /**
@@ -35,8 +40,10 @@ interface MainMenuProps {
   readonly onDismissNotice?: (() => void) | undefined;
   readonly onPlayAi: () => void;
   readonly onPlayOnline: () => void;
+  /** Abre el tutorial del Profesor Oak desde Ajustes (ausente = no hay tutorial en esta versión). */
+  readonly onOpenTutorial?: (() => void) | undefined;
   readonly onOpenDeckBuilder: (() => void) | undefined;
-  /** Abre la tienda de trueque (solo con la Pokédex descargada). */
+  /** Abre El Rastro (solo con la Pokédex descargada). */
   readonly onOpenShop?: (() => void) | undefined;
   /** Nombre de entrenador de la cuenta; null si todavía no lo ha elegido (y entonces se le invita a elegirlo). */
   readonly trainerName?: string | null | undefined;
@@ -51,7 +58,7 @@ interface MainMenuProps {
    * Sobre diario: `packAt` es la hora (del servidor) del último sobre abierto y `serverNow` la hora actual del servidor (null mientras no se conoce). Ausente = no hay sobres en
    * esta versión. Con `signedIn` falso el botón invita a iniciar sesión (el reloj del servidor solo se usa con cuenta).
    */
-  readonly pack?: { readonly signedIn: boolean; readonly packAt: number | undefined; readonly unlimited?: boolean; readonly serverNow: () => number | null; readonly onOpen: () => void } | undefined;
+  readonly pack?: { readonly signedIn: boolean; readonly packAt: number | undefined; readonly serverNow: () => number | null; readonly onOpen: () => void; readonly unlimited?: boolean } | undefined;
 }
 
 const BUTTON = 'menu-btn w-full px-4 py-3 text-left text-base font-bold focus:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:cursor-not-allowed disabled:opacity-50';
@@ -92,13 +99,14 @@ function PackButton({ pack }: { readonly pack: NonNullable<MainMenuProps['pack']
     return () => window.clearInterval(timer);
   }, []);
   const now = pack.signedIn ? pack.serverNow() : null;
-  const ready = now !== null && (pack.unlimited === true || canOpenPack(pack.packAt, now));
+  const unlimited = pack.signedIn && pack.unlimited === true;
+  const ready = now !== null && canOpenPack(pack.packAt, now, unlimited);
   const note = !pack.signedIn
     ? t('Inicia sesión para recibir un sobre de 5 cartas cada 8 horas.')
     : now === null
       ? t('Conectando con el servidor…')
       : ready
-        ? t('¡Tienes un sobre listo! Ábrelo y descubre 5 cartas.')
+        ? unlimited ? t('Sin espera: abre todos los sobres que quieras.') : t('¡Tienes un sobre listo! Ábrelo y descubre 5 cartas.')
         : t('Próximo sobre en {time} (a las {clock}, hora de España).', { time: formatRemaining(packRemainingMs(pack.packAt, now)), clock: formatClock(packReadyAt(pack.packAt)) });
   return (
     <button
@@ -123,7 +131,7 @@ function PackButton({ pack }: { readonly pack: NonNullable<MainMenuProps['pack']
  * Pantalla inicial: elegir entre jugar contra la IA o en modo multijugador. Arriba a la derecha, dos botones: Ajustes (solo el icono: idioma y sonido) y
  * «Mi cuenta» (foto, nombre, correo, estadísticas y amigos; sin sesión lleva a iniciarla).
  */
-export function MainMenu({ hasCollection, onlineConfigured, deckIsCustom, collectionProgress, account, onOpenAccount, avatar, onChangeAvatar, onRemoveAvatar, profile, notice, onDismissNotice, onPlayAi, onPlayOnline, onOpenDeckBuilder, onOpenShop, trainerName, onChooseName, onOpenRanking, onOpenFriends, friendsAlerts = 0, pack }: MainMenuProps) {
+export function MainMenu({ hasCollection, onlineConfigured, deckIsCustom, deckName, deckBroken = false, collectionProgress, account, onOpenAccount, avatar, onChangeAvatar, onRemoveAvatar, profile, notice, onDismissNotice, onPlayAi, onPlayOnline, onOpenTutorial, onOpenDeckBuilder, onOpenShop, trainerName, onChooseName, onOpenRanking, onOpenFriends, friendsAlerts = 0, pack }: MainMenuProps) {
   const needsAccount = account !== undefined && account.email === null;
   const onlineNote = !hasCollection
     ? t('Necesita la Pokédex descargada (ahora juegas con el mazo básico).')
@@ -150,7 +158,7 @@ export function MainMenu({ hasCollection, onlineConfigured, deckIsCustom, collec
           action();
         };
   return (
-    <main data-main-menu className="app-root app-bg menu-bg flex w-full flex-col items-center justify-center gap-4 overflow-auto px-4 py-6 text-slate-100">
+    <main data-main-menu className="app-root app-bg menu-bg flex w-full flex-col items-center justify-center gap-4 overflow-auto px-4 pb-6 pt-16 text-slate-100">
       <div className="fixed right-2 top-2 z-30 flex items-center gap-1.5" style={{ top: 'max(0.5rem, env(safe-area-inset-top))' }}>
         <button
           type="button"
@@ -181,7 +189,19 @@ export function MainMenu({ hasCollection, onlineConfigured, deckIsCustom, collec
           </button>
         )}
       </div>
-      {settingsOpen && <Settings onClose={() => setSettingsOpen(false)} />}
+      {settingsOpen && (
+        <Settings
+          onClose={() => setSettingsOpen(false)}
+          onOpenTutorial={
+            onOpenTutorial === undefined
+              ? undefined
+              : () => {
+                  setSettingsOpen(false);
+                  onOpenTutorial();
+                }
+          }
+        />
+      )}
       {accountOpen && signedIn && account.email !== null && (
         <AccountMenu
           email={account.email}
@@ -202,7 +222,7 @@ export function MainMenu({ hasCollection, onlineConfigured, deckIsCustom, collec
         />
       )}
       <div className="text-center">
-        <span className="menu-emblem" aria-hidden="true" />
+        <Logo />
         <h1 className="menu-title text-4xl sm:text-5xl">{t('Sangre de Kanto')}</h1>
         {collectionProgress !== undefined && (
           <>
@@ -248,8 +268,8 @@ export function MainMenu({ hasCollection, onlineConfigured, deckIsCustom, collec
           <button type="button" data-menu-deck onClick={onOpenDeckBuilder} style={{ '--i': 2 } as React.CSSProperties} className={`${BUTTON} menu-btn-deck text-slate-100`}>
             <MenuIcon name="deck" />
             <span className="min-w-0 flex-1">
-              {t('Mi mazo')}
-              <span className="block text-xs font-medium text-slate-400">{deckIsCustom ? t('Usas tu propio mazo en las dos modalidades.') : t('Ahora juegas con un mazo aleatorio de tus cartas. Construye el tuyo.')}</span>
+              {t('Mazos')}
+              <span data-deck-note className={`block text-xs font-medium ${deckBroken ? 'text-amber-300' : 'text-slate-400'}`}>{deckIsCustom && deckName !== undefined ? t('Mazo en uso: {name}. Lo usas en las dos modalidades.', { name: deckName }) : deckBroken && deckName !== undefined ? t('Tu mazo «{name}» no está completo o tiene cartas que ya no tienes: se usa uno aleatorio.', { name: deckName }) : t('Ahora juegas con un mazo aleatorio de tus cartas. Crea tus mazos y elige uno.')}</span>
             </span>
           </button>
         )}
@@ -257,8 +277,8 @@ export function MainMenu({ hasCollection, onlineConfigured, deckIsCustom, collec
           <button type="button" data-menu-shop onClick={onOpenShop} style={{ '--i': 3 } as React.CSSProperties} className={`${BUTTON} menu-btn-shop text-slate-100`}>
             <MenuIcon name="shop" />
             <span className="min-w-0 flex-1">
-              {t('Tienda de trueque')}
-              <span className="block text-xs font-medium text-slate-400">{t('Cambia tus cartas repetidas por la que te falta (con una pequeña pérdida).')}</span>
+              {t('El Rastro')}
+              <span className="block text-xs font-medium text-slate-400">{t('Cambia cartas o gasta tu dinero en la que te falta.')}</span>
             </span>
           </button>
         )}

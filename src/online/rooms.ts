@@ -6,6 +6,7 @@ import { sanitizeName } from './identity.ts';
 import { LOBBY_ROOT, emotePath, forfeitUpdate, guestStartUpdate, hostStartUpdate, lobbyPath, presencePath, privateHandPath, publicStatePath, roomRoot, settlementValue, turnUpdate } from './matchUpdates.ts';
 import { buildLobbyWire, parseBetInfo, parseLobby } from './lobbyModel.ts';
 import type { BetInfo, LobbyEntry } from './lobbyModel.ts';
+import { boundPicks, pickCount } from '../game/bets.ts';
 import type { Bet, Owned, Picks } from '../game/bets.ts';
 import type { PrivateCards } from './matchView.ts';
 import type { GameState } from '../game/types.ts';
@@ -94,7 +95,15 @@ export function watchBetInfo(code: string, onInfo: (info: BetInfo | null) => voi
 
 /** El ganador entrega su elección. Solo se escribe si todavía nadie ha elegido (transacción): devuelve false si ya había una elección. */
 export async function writeSettlement(code: string, winnerId: string, picks: Picks): Promise<boolean> {
-  const result = await runTransaction(ref(getFirebaseDatabase(), `${roomPath(code)}/settlement`), (current: unknown) => (current === null || current === undefined ? settlementValue(winnerId, picks, serverTimestamp()) : undefined));
+  // las reglas del servidor no pueden saber qué se puso en juego: aquí se acota la elección a lo que el perdedor apostó y al total de la apuesta
+  const raw = (await get(ref(getFirebaseDatabase(), roomPath(code)))).val() as unknown;
+  const info = parseBetInfo(raw);
+  const seats = (typeof raw === 'object' && raw !== null ? raw : {}) as { hostId?: unknown; guestId?: unknown };
+  const loserId = seats.hostId === winnerId ? seats.guestId : seats.guestId === winnerId ? seats.hostId : null;
+  if (info === null || info.bet === 0 || typeof loserId !== 'string' || loserId === '' || info.forfeit === winnerId) throw new Error('La liquidación de la apuesta no es válida.');
+  const bounded = boundPicks(info.stakes[loserId] ?? {}, picks, info.bet);
+  if (pickCount(bounded) !== pickCount(picks)) throw new Error('La elección no corresponde a la apuesta.');
+  const result = await runTransaction(ref(getFirebaseDatabase(), `${roomPath(code)}/settlement`), (current: unknown) => (current === null || current === undefined ? settlementValue(winnerId, bounded, serverTimestamp()) : undefined));
   return result.committed;
 }
 

@@ -3,16 +3,17 @@ import { ONLINE_TIMEOUT_MS, withTimeout } from '../online/connection.ts';
 import { lazyProfile } from '../online/lazyProfile.ts';
 import type { ProfileBackend } from '../online/lazyProfile.ts';
 import { prepareLazy } from '../online/lazyCloud.ts';
-import { rankProfiles, winRate } from '../online/profile.ts';
+import { winRate } from '../online/profile.ts';
 import type { RankRow } from '../online/profile.ts';
+import { RANKING_LIMIT, loadRankingView } from '../online/rankingView.ts';
+import type { RankingView } from '../online/rankingView.ts';
 import { isPermissionDenied } from '../game/cloudSync.ts';
 import { localeTag, t } from '../i18n/index.ts';
 import { useBackHandler } from '../navigation/useBackHandler.ts';
 import { PlayerKpis } from './PlayerKpis.tsx';
 import { UserAvatar } from './UserAvatar.tsx';
 
-/** Cuántos jugadores se enseñan. */
-export const RANKING_LIMIT = 100;
+export { RANKING_LIMIT };
 
 interface RankingProps {
   /** Cuenta de quien mira (para marcar su fila); null si no hay sesión. */
@@ -29,14 +30,14 @@ interface RankingProps {
   readonly initialRows?: readonly RankRow[];
 }
 
-type View = { readonly status: 'loading' } | { readonly status: 'error'; readonly message: string } | { readonly status: 'ready'; readonly rows: readonly RankRow[] };
+type View = { readonly status: 'loading' } | { readonly status: 'error'; readonly message: string } | ({ readonly status: 'ready' } & RankingView);
 
 const MEDALS: Readonly<Record<number, string>> = { 1: '🥇', 2: '🥈', 3: '🥉' };
 
-/** Ranking de los mejores entrenadores según sus victorias: posición, nombre, victorias, empates, derrotas, Pokédex (cartas que ha tenido alguna vez) y euros gastados en trueques. */
+/** Ranking de los mejores entrenadores según sus victorias: posición, nombre, victorias, empates, derrotas y Pokédex (cartas que ha tenido alguna vez). Si quien mira no está entre los primeros, sale en el último hueco con su puesto real. */
 export function Ranking({ uid, myName, total, onClose, onChooseName, backend = lazyProfile, initialRows }: RankingProps) {
   useBackHandler(true, onClose);
-  const [view, setView] = useState<View>(initialRows === undefined ? { status: 'loading' } : { status: 'ready', rows: initialRows });
+  const [view, setView] = useState<View>(initialRows === undefined ? { status: 'loading' } : { status: 'ready', rows: initialRows, mine: null });
   const [selected, setSelected] = useState<RankRow | null>(null);
   const number = (value: number): string => value.toLocaleString(localeTag());
   const rate = (row: RankRow): string => {
@@ -48,8 +49,8 @@ export function Ranking({ uid, myName, total, onClose, onChooseName, backend = l
     setView({ status: 'loading' });
     try {
       await prepareLazy();
-      const raw = await withTimeout(backend.ranking(RANKING_LIMIT + 1), ONLINE_TIMEOUT_MS);
-      setView({ status: 'ready', rows: rankProfiles(raw).slice(0, RANKING_LIMIT) });
+      const loaded = await withTimeout(loadRankingView(backend, uid, myName), ONLINE_TIMEOUT_MS);
+      setView({ status: 'ready', ...loaded });
     } catch (cause) {
       setView({
         status: 'error',
@@ -58,11 +59,11 @@ export function Ranking({ uid, myName, total, onClose, onChooseName, backend = l
           : t('No se pudo cargar el ranking. Comprueba tu conexión e inténtalo de nuevo.'),
       });
     }
-  }, [backend]);
+  }, [backend, uid, myName]);
 
   useEffect(() => {
     if (initialRows === undefined) void load();
-  }, [load, initialRows, myName]);
+  }, [load, initialRows]);
 
   const HEAD = 'px-1.5 py-1.5 text-right text-[0.65rem] font-bold uppercase tracking-wider text-slate-400';
   return (
@@ -109,9 +110,10 @@ export function Ranking({ uid, myName, total, onClose, onChooseName, backend = l
             <tbody>
               {view.rows.map((row) => {
                 const mine = uid !== null && row.uid === uid;
+                const apart = mine && view.mine !== null;
                 return (
-                  <tr key={row.uid} data-rank-row={row.position} data-rank-mine={mine ? 'true' : undefined} aria-current={mine ? 'true' : undefined} onClick={() => setSelected(row)} className={`cursor-pointer border-t border-slate-800 hover:bg-slate-800/60 ${mine ? 'bg-amber-900/30' : ''}`}>
-                    <td className="px-1.5 py-1.5 text-center font-extrabold tabular-nums text-amber-300">{MEDALS[row.position] ?? row.position}</td>
+                  <tr key={row.uid} data-rank-row={row.position} data-rank-mine={mine ? 'true' : undefined} data-rank-apart={apart ? 'true' : undefined} aria-current={mine ? 'true' : undefined} onClick={() => setSelected(row)} className={`cursor-pointer border-t hover:bg-slate-800/60 ${apart ? 'border-t-2 border-dashed border-amber-400/50' : 'border-slate-800'} ${mine ? 'bg-amber-900/30' : ''}`}>
+                    <td className="px-1.5 py-1.5 text-center font-extrabold tabular-nums text-amber-300">{MEDALS[row.position] ?? (apart && !view.mine?.exact ? `${row.position}+` : row.position)}</td>
                     <td data-rank-name className="max-w-[10rem] px-1.5 py-1.5">
                       <button type="button" data-rank-open aria-label={t('Ver estadísticas de {name}', { name: row.name })} className={`flex w-full items-center gap-1.5 rounded text-left font-bold focus:outline-none focus-visible:ring-2 focus-visible:ring-white ${mine ? 'text-amber-200' : ''}`}>
                         <UserAvatar uid={row.uid} className="h-6 w-6" />
@@ -131,11 +133,6 @@ export function Ranking({ uid, myName, total, onClose, onChooseName, backend = l
         )}
       </section>
 
-      <p className="w-full max-w-[860px] shrink-0 text-[0.65rem] leading-tight text-slate-500">
-        {t('Salen los {limit} con más victorias. Cada jugador publica sus propias cifras desde su dispositivo. La Pokédex cuenta las cartas que has tenido alguna vez, aunque ya las hayas cambiado.', { limit: RANKING_LIMIT })}
-        {' '}
-        {t('El % de victorias es sobre todas las partidas jugadas. Toca un entrenador para ver sus estadísticas.')}
-      </p>
       {selected !== null && <PlayerKpis row={selected} total={total} mine={uid !== null && selected.uid === uid} onClose={() => setSelected(null)} />}
     </main>
   );

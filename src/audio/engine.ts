@@ -1,4 +1,5 @@
 const STORAGE_KEY = 'sangre_de_kanto_sonido';
+const MUSIC_KEY = 'sangre_de_kanto_musica';
 const VOLUME_KEY = 'sangre_de_kanto_volumen';
 const MASTER_LEVEL = 0.9;
 const UNLOCK_EVENTS = ['pointerdown', 'keydown', 'touchend', 'click'] as const;
@@ -14,6 +15,7 @@ type AudioContextConstructor = typeof AudioContext;
 
 let graph: AudioGraph | null = null;
 let muted: boolean | null = null;
+let musicMuted: boolean | null = null;
 let volume: number | null = null;
 let unlockInstalled = false;
 const listeners = new Set<() => void>();
@@ -38,6 +40,34 @@ export function subscribeMuted(listener: () => void): () => void {
   return () => {
     listeners.delete(listener);
   };
+}
+
+function readMusicMuted(): boolean {
+  try {
+    return window.localStorage.getItem(MUSIC_KEY) === 'off';
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * El jugador ha silenciado solo la música (se recuerda entre sesiones). Los efectos y los gritos de los Pokémon siguen sonando. Es independiente de `isMuted`: si el
+ * sonido general está silenciado, tampoco suena la música aunque esta opción esté desactivada.
+ */
+export function isMusicMuted(): boolean {
+  if (musicMuted === null) musicMuted = readMusicMuted();
+  return musicMuted;
+}
+
+/** Silencia o devuelve solo la música de fondo; no toca los efectos ni los gritos. */
+export function setMusicMuted(next: boolean): void {
+  musicMuted = next;
+  try {
+    window.localStorage.setItem(MUSIC_KEY, next ? 'off' : 'on');
+  } catch {
+    // sin almacenamiento: el ajuste solo dura esta sesión
+  }
+  for (const listener of listeners) listener();
 }
 
 function readVolume(): number {

@@ -80,6 +80,8 @@ export interface MatchSummary {
   /** Números de Pokédex de las cartas que jugaste (una entrada por cada vez que jugaste una). */
   readonly played: readonly string[];
   readonly evolutions: number;
+  /** Movimientos de la partida (jugar una carta o pasar, de los dos jugadores). Sirve para calcular el dinero que da; no se guarda en las estadísticas. */
+  readonly turns?: number;
 }
 
 export interface MatchRecord extends MatchSummary {

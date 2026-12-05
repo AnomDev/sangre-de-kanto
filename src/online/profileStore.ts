@@ -1,4 +1,4 @@
-import { get, limitToLast, orderByChild, query, ref, serverTimestamp, set } from 'firebase/database';
+import { get, limitToLast, orderByChild, query, ref, runTransaction, serverTimestamp, set, startAt } from 'firebase/database';
 import { nameKey } from './profile.ts';
 import type { PublicProfile } from './profile.ts';
 import { getFirebaseDatabase } from './firebaseService.ts';
@@ -17,11 +17,10 @@ export async function readProfile(uid: string): Promise<unknown> {
  * lo garantizan las reglas de la base de datos, no solo esta pantalla.
  */
 export async function claimName(uid: string, name: string): Promise<'ok' | 'taken'> {
-  const database = getFirebaseDatabase();
-  const current = (await get(ref(database, namePath(name)))).val() as unknown;
-  if (current !== null && current !== undefined) return current === uid ? 'ok' : 'taken';
-  await set(ref(database, namePath(name)), uid);
-  return 'ok';
+  // transacción: la comprobación y la escritura son una sola operación atómica, así que dos jugadores no pueden reservar el mismo nombre a la vez
+  const result = await runTransaction(ref(getFirebaseDatabase(), namePath(name)), (current: unknown) => (current === null || current === undefined ? uid : undefined));
+  if (result.committed) return 'ok';
+  return (result.snapshot.val() as unknown) === uid ? 'ok' : 'taken';
 }
 
 /** Publica el perfil de la cuenta (el nombre ya tiene que estar reservado). */
@@ -32,6 +31,16 @@ export function writeProfile(uid: string, profile: PublicProfile): Promise<void>
 /** Los jugadores con más victorias (el desempate fino lo hace `rankProfiles`). */
 export async function readRanking(limit: number): Promise<{ readonly uid: string; readonly raw: unknown }[]> {
   const snapshot = await get(query(ref(getFirebaseDatabase(), 'profiles'), orderByChild('wins'), limitToLast(limit)));
+  const rows: { uid: string; raw: unknown }[] = [];
+  snapshot.forEach((child) => {
+    rows.push({ uid: child.key ?? '', raw: child.val() as unknown });
+  });
+  return rows;
+}
+
+/** Los jugadores con al menos `minWins` victorias (los `limit` mejores de ellos): todos los que van por delante de alguien, o empatados con él. */
+export async function readRankingFrom(minWins: number, limit: number): Promise<{ readonly uid: string; readonly raw: unknown }[]> {
+  const snapshot = await get(query(ref(getFirebaseDatabase(), 'profiles'), orderByChild('wins'), startAt(minWins), limitToLast(limit)));
   const rows: { uid: string; raw: unknown }[] = [];
   snapshot.forEach((child) => {
     rows.push({ uid: child.key ?? '', raw: child.val() as unknown });

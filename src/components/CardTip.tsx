@@ -1,9 +1,8 @@
 import type { ReactNode } from 'react';
 import { strongAgainst, typeBreakdown, typeLabel, weakAgainst } from '../game/elements.ts';
-import { evolutionBonus } from '../game/evolution.ts';
+import { evolutionBonus, isTypeBound } from '../game/evolution.ts';
 import { describeAbility } from '../game/pokemonCards.ts';
 import type { Board, Card, Cell } from '../game/types.ts';
-import { ABILITY_NAME, ABILITY_REACH } from './abilityText.ts';
 import { typeStyle } from './cardArt.tsx';
 import { PatternGrid } from './PatternGrid.tsx';
 import { t } from '../i18n/index.ts';
@@ -64,35 +63,29 @@ export function CardTip({ card, onBoard, copyPenalty }: CardTipProps) {
         </p>
       )}
 
-      <div data-tip-area className="mt-2 flex items-center gap-2.5 border-t border-slate-700 pt-2">
+      {isTypeBound(card) && (
+        <p data-tip-evo-rule className="mt-1.5 rounded-md border border-emerald-400/50 bg-emerald-950/60 px-2 py-1 text-[0.68rem] text-emerald-100">
+          {t('Evoluciona (con otra copia encima) solo a una forma cuyo tipo ya esté en su fila, en una carta tuya o del rival.')}
+        </p>
+      )}
+
+      <div data-tip-area className="mt-2 flex justify-center border-t border-slate-700 pt-2">
         <PatternGrid pattern={card.influencePattern} size={4.4} mirrored={onBoard?.cell.owner === 'AI'} />
-        <div className="min-w-0">
-          <p className="text-[0.62rem] font-extrabold uppercase tracking-wider text-emerald-300">{t('Área de influencia · {length} casillas', { length: card.influencePattern.length })}</p>
-          <p className="mt-0.5 text-slate-400">{t('Al jugarla, las casillas en verde pasan a ser tuyas (o ganan un peón si ya lo eran). El cuadro blanco es la carta.')}</p>
-        </div>
       </div>
 
-      <div data-tip-ability className="mt-2 border-t border-slate-700 pt-2">
-        {card.ability !== undefined ? (
-          <>
-            <p className="text-[0.62rem] font-extrabold uppercase tracking-wider text-violet-300">{t('Habilidad · {v1}', { v1: ABILITY_NAME[card.ability.type] })}</p>
-            <p className="mt-0.5 text-slate-100">{describeAbility(card.ability)}</p>
-            <p className="mt-0.5 text-slate-400">{ABILITY_REACH[card.ability.type]}</p>
-            {onBoard !== undefined && <p className="mt-0.5 text-slate-500">{t('Se aplicó una sola vez, al jugarla.')}</p>}
-          </>
-        ) : (
-          <p className="text-slate-400">{t('Sin habilidad: solo aporta su poder y su influencia.')}</p>
-        )}
-      </div>
+      {card.ability !== undefined && (
+        <div data-tip-ability className="mt-2 border-t border-slate-700 pt-2">
+          <p className="text-[0.62rem] font-extrabold uppercase tracking-wider text-violet-300">{t('Habilidad')}</p>
+          <p className="mt-0.5 text-slate-100">{describeAbility(card.ability)}</p>
+        </div>
+      )}
 
       {type !== undefined && (
         <div data-tip-type className="mt-2 border-t border-slate-700 pt-2">
           <p className="text-[0.62rem] font-extrabold uppercase tracking-wider text-sky-300">{t('Tipo {label}', { label: style.label })}</p>
           <p className="mt-0.5"><span className="text-lime-300">{t('Gana a:')}</span> {names(strongAgainst(type))}</p>
           <p><span className="text-red-400">{t('Pierde contra:')}</span> {names(weakAgainst(type))}</p>
-          {breakdown === null ? (
-            <p className="mt-0.5 text-slate-400">{t('En su fila: +1 por cada rival al que gana, −1 por cada rival que le gana, +1 por cada aliada del mismo tipo (máx. 2 de cada).')}</p>
-          ) : (
+          {breakdown !== null && (
             <div className="mt-0.5 text-slate-300">
               {breakdown.advantage.length > 0 && <p>{t('Ventaja sobre {v1}.', { v1: rowNames(breakdown.advantage) })}</p>}
               {breakdown.disadvantage.length > 0 && <p>{t('Desventaja contra {v1}.', { v1: rowNames(breakdown.disadvantage) })}</p>}
